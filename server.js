@@ -4,13 +4,13 @@ const http = require("http");
 const path = require("path");
 const crypto = require("crypto");
 const { Server } = require("socket.io");
-const { WORDS, DRAW, QUESTIONS, CONCEPTS } = require("./data");
+const { WORDS, DRAW, QUESTIONS, CONCEPTS, QUIZ, BAC_CATEGORIES, BAC_LETTERS } = require("./data");
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 app.get("/", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
-app.get("/health", (req, res) => res.json({ ok: true, version: "1.1.2", rooms: rooms.size }));
+app.get("/health", (req, res) => res.json({ ok: true, version: "1.2.0", rooms: rooms.size }));
 app.get("/jeu/imposteur", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
 
 const COLORS = ["#f87171","#fb923c","#fbbf24","#a3e635","#34d399","#2dd4bf","#38bdf8","#818cf8","#c084fc","#f472b6","#e879f9","#94a3b8"];
@@ -32,7 +32,7 @@ function cleanText(t,max){return String(t||"").trim().slice(0,max||60);}
 function newRoom(hostName){
   const code = makeCode();
   const room = { code, hostId:null, players:new Map(), phase:"lobby", mode:null, twoImp:false,
-    round:0, secret:null, usedWords:new Set(), usedQ:new Set(), chat:[], voice:new Set(), difficulty:1, lastActivity:Date.now() };
+    round:0, secret:null, usedWords:new Set(), usedQ:new Set(), usedQuiz:new Set(), timer:null, chat:[], voice:new Set(), difficulty:1, lastActivity:Date.now() };
   rooms.set(code, room);
   const host = addPlayer(room, hostName);
   room.hostId = host.id;
@@ -58,6 +58,39 @@ function stateFor(room, player){
     players: [...room.players.values()].map(p => ({id:p.id,name:p.name,color:p.color,score:p.score,connected:p.connected})),
   };
   if (s && room.phase !== "lobby") {
+    if (room.mode === "quizz") {
+      st.quiz = { index:s.qIndex, total:s.qTotal, category:s.current[0], question:s.current[1],
+        choices:s.current[2], endsAt:s.endsAt, answeredCount:s.qAnswers.size,
+        myAnswer: s.qAnswers.has(player.id) ? s.qAnswers.get(player.id).choice : null,
+        correct: room.phase === "quizReveal" ? s.current[3] : null,
+        results: room.phase === "quizReveal" ? s.qResults : null,
+        deltas: room.phase === "quizReveal" ? s.deltas : null,
+        isFinal: s.qIndex + 1 >= s.qTotal };
+      return st;
+    }
+    if (room.mode === "petitbac") {
+      st.bac = { roundIndex:s.bacIndex, total:s.bacTotal, letter:s.letter,
+        categories:BAC_CATEGORIES, endsAt:s.endsAt, submittedCount:s.bacAnswers.size,
+        mySubmitted: s.bacAnswers.has(player.id),
+        myAnswers: s.bacAnswers.get(player.id) || null,
+        results: room.phase === "bacReveal" ? s.bacResults : null,
+        deltas: room.phase === "bacReveal" ? s.deltas : null,
+        isFinal: s.bacIndex + 1 >= s.bacTotal };
+      return st;
+    }
+    if (room.mode === "telephone") {
+      const mine = telAssignment(room, player.id);
+      st.tel = { step:s.telStep, totalSteps:s.telTotal, kind:s.telKind,
+        submittedCount:[...s.telSubmissions.values()].filter(x=>s.telKind==="text"||x.done).length,
+        mySubmitted: s.telKind === "text" ? s.telSubmissions.has(player.id) : !!(s.telSubmissions.get(player.id)||{}).done,
+        promptText: mine && mine.prompt && mine.prompt.type === "text" ? mine.prompt.text : null,
+        promptStrokes: mine && mine.prompt && mine.prompt.type === "draw" ? mine.prompt.strokes : null,
+        promptFrom: mine && mine.prompt ? mine.prompt.name : null,
+        endsAt:s.endsAt,
+        chains: room.phase === "telReveal" ? s.chains.map(ch => ({ ownerName: ch.ownerName,
+          steps: ch.steps.map(e => e ? { type:e.type, text:e.text||null, strokes:e.strokes||null, name:e.name } : null) })) : null };
+      return st;
+    }
     const isImp = s.impostors.includes(player.id);
     st.category = s.category || null;
     st.isImpostor = room.mode === "menteur" ? undefined : isImp; // menteur : il ne sait pas !
@@ -120,6 +153,158 @@ function startRound(room, mode, twoImp, difficulty){
   room.mode = mode; room.twoImp = !!twoImp; room.secret = secret; room.round++;
 }
 
+
+/* ===== Nouveaux jeux : Quizz, Téléphone arabe dessiné, Petit bac ===== */
+function clearRoomTimer(room){ if (room.timer) { clearTimeout(room.timer); room.timer = null; } }
+function schedule(room, ms, fn){
+  clearRoomTimer(room);
+  room.timer = setTimeout(() => { room.timer = null; if (rooms.has(room.code)) fn(); }, ms);
+  if (room.timer.unref) room.timer.unref();
+}
+const QUIZ_TIME_MS = 20000, BAC_TIME_MS = 90000, TEL_TIME_MS = 120000;
+
+function startQuiz(room, count){
+  const total = [5,10,15].includes(count) ? count : 10;
+  let pool = QUIZ.map((_,i)=>i).filter(i=>!room.usedQuiz.has(i));
+  if (pool.length < total) { room.usedQuiz.clear(); pool = QUIZ.map((_,i)=>i); }
+  const picked = shuffle(pool).slice(0, total);
+  picked.forEach(i=>room.usedQuiz.add(i));
+  room.mode = "quizz"; room.round++;
+  room.secret = { impostors:[], questions:picked, qIndex:0, qTotal:total,
+    qAnswers:new Map(), qResults:null, deltas:{}, current:null, endsAt:0, startedAt:0 };
+  nextQuizQuestion(room);
+}
+function nextQuizQuestion(room){
+  const s = room.secret;
+  s.current = QUIZ[s.questions[s.qIndex]];
+  s.qAnswers = new Map(); s.qResults = null; s.deltas = {};
+  s.startedAt = Date.now(); s.endsAt = s.startedAt + QUIZ_TIME_MS;
+  room.phase = "quizQuestion";
+  schedule(room, QUIZ_TIME_MS + 300, () => { if (room.phase === "quizQuestion") closeQuizQuestion(room); });
+}
+function closeQuizQuestion(room){
+  const s = room.secret; if (!s || room.phase !== "quizQuestion") return;
+  clearRoomTimer(room);
+  const correct = s.current[3];
+  s.deltas = {}; s.qResults = [];
+  for (const p of room.players.values()) {
+    const a = s.qAnswers.get(p.id);
+    let pts = 0;
+    if (a && a.choice === correct) {
+      const frac = Math.max(0, Math.min(1, 1 - (a.at - s.startedAt) / QUIZ_TIME_MS));
+      pts = 100 + Math.round(100 * frac);
+    }
+    s.deltas[p.id] = pts; p.score += pts;
+    s.qResults.push({ playerId:p.id, name:p.name, choice:a ? a.choice : null, pts });
+  }
+  room.phase = "quizReveal";
+  broadcast(room);
+}
+
+function startBac(room, rounds){
+  const total = [3,5].includes(rounds) ? rounds : 3;
+  room.mode = "petitbac"; room.round++;
+  room.secret = { impostors:[], bacIndex:0, bacTotal:total, usedLetters:new Set(),
+    bacAnswers:new Map(), bacResults:null, deltas:{}, letter:null, endsAt:0 };
+  nextBacRound(room);
+}
+function nextBacRound(room){
+  const s = room.secret;
+  let pool = BAC_LETTERS.split("").filter(l=>!s.usedLetters.has(l));
+  if (!pool.length) { s.usedLetters.clear(); pool = BAC_LETTERS.split(""); }
+  s.letter = pick(pool); s.usedLetters.add(s.letter);
+  s.bacAnswers = new Map(); s.bacResults = null; s.deltas = {};
+  s.endsAt = Date.now() + BAC_TIME_MS;
+  room.phase = "bacWrite";
+  schedule(room, BAC_TIME_MS + 300, () => { if (room.phase === "bacWrite") closeBacRound(room); });
+}
+function closeBacRound(room){
+  const s = room.secret; if (!s || room.phase !== "bacWrite") return;
+  clearRoomTimer(room);
+  const letter = normalize(s.letter);
+  // Comptage des doublons par catégorie (réponses valides uniquement)
+  const counts = BAC_CATEGORIES.map(() => new Map());
+  for (const p of room.players.values()) {
+    const ans = s.bacAnswers.get(p.id) || [];
+    BAC_CATEGORIES.forEach((cat, ci) => {
+      const v = normalize(ans[ci] || "");
+      if (v.length >= 2 && v.startsWith(letter)) counts[ci].set(v, (counts[ci].get(v)||0) + 1);
+    });
+  }
+  s.deltas = {}; s.bacResults = [];
+  for (const p of room.players.values()) {
+    const ans = s.bacAnswers.get(p.id) || [];
+    let total = 0;
+    const cells = BAC_CATEGORIES.map((cat, ci) => {
+      const raw = cleanText(ans[ci] || "", 40);
+      const v = normalize(raw);
+      let pts = 0, status = "vide";
+      if (v.length >= 2 && v.startsWith(letter)) {
+        if (counts[ci].get(v) > 1) { pts = 5; status = "doublon"; }
+        else { pts = 10; status = "unique"; }
+      } else if (raw) status = "invalide";
+      total += pts;
+      return { category:cat, text:raw, pts, status };
+    });
+    s.deltas[p.id] = total; p.score += total;
+    s.bacResults.push({ playerId:p.id, name:p.name, cells, total });
+  }
+  room.phase = "bacReveal";
+  broadcast(room);
+}
+
+function startTelephone(room){
+  const ids = shuffle([...room.players.keys()]);
+  room.mode = "telephone"; room.round++;
+  room.secret = { impostors:[], order:ids, telStep:0, telTotal:ids.length,
+    telKind:"text", telSubmissions:new Map(), endsAt:0,
+    chains: ids.map(id => ({ ownerId:id, ownerName:room.players.get(id).name, steps:[] })) };
+  beginTelStep(room);
+}
+function telKindFor(step){ return step % 2 === 0 ? "text" : "draw"; }
+// Qui contribue à quelle chaîne à l'étape courante, et avec quel prompt ?
+function telAssignment(room, playerId){
+  const s = room.secret; if (!s || room.mode !== "telephone") return null;
+  const n = s.order.length, k = s.telStep;
+  const pos = s.order.indexOf(playerId); if (pos < 0) return null;
+  const chainIdx = ((pos - k) % n + n) % n;
+  const chain = s.chains[chainIdx];
+  return { chainIdx, prompt: k === 0 ? null : chain.steps[k-1] };
+}
+function beginTelStep(room){
+  const s = room.secret;
+  s.telKind = telKindFor(s.telStep);
+  s.telSubmissions = new Map();
+  s.endsAt = Date.now() + TEL_TIME_MS;
+  room.phase = s.telKind === "text" ? "telWrite" : "telDraw";
+  schedule(room, TEL_TIME_MS + 300, () => {
+    if (room.phase === "telWrite" || room.phase === "telDraw") closeTelStep(room);
+  });
+}
+function closeTelStep(room){
+  const s = room.secret;
+  if (!s || (room.phase !== "telWrite" && room.phase !== "telDraw")) return;
+  clearRoomTimer(room);
+  const k = s.telStep;
+  for (const p of room.players.values()) {
+    const a = telAssignment(room, p.id); if (!a) continue;
+    const sub = s.telSubmissions.get(p.id);
+    s.chains[a.chainIdx].steps[k] = sub || (s.telKind === "text"
+      ? { type:"text", text:"(rien… le temps a filé !)", name:p.name }
+      : { type:"draw", strokes:[], name:p.name });
+  }
+  s.telStep++;
+  if (s.telStep >= s.telTotal) { room.phase = "telReveal"; }
+  else beginTelStep(room);
+  broadcast(room);
+}
+function cancelToLobby(room, why){
+  clearRoomTimer(room);
+  room.phase = "lobby"; room.secret = null;
+  const m = { playerId:null, name:"🎭", color:"#d8a93f", text:why, at:Date.now() };
+  room.chat.push(m); io.to(room.code).emit("chat", m);
+}
+
 function tallyAndScore(room){
   const s = room.secret;
   const tally = {};
@@ -169,13 +354,23 @@ function removePlayer(room, player){
   const msg = { playerId:null, name:"🎭", color:"#d8a93f",
     text: player.name + " a quitté la partie.", at: Date.now() };
   room.chat.push(msg); io.to(room.code).emit("chat", msg);
-  if (!room.players.size) { rooms.delete(room.code); return; }
+  if (!room.players.size) { clearRoomTimer(room); rooms.delete(room.code); return; }
   if (wasHost) {
     const rest = [...room.players.values()];
     room.hostId = (rest.find(p => p.connected) || rest[0]).id;
   }
   const sec = room.secret;
-  if (sec && room.phase !== "lobby") {
+  if (sec && room.phase !== "lobby" && room.mode === "telephone" && room.phase !== "telReveal") {
+    cancelToLobby(room, "Téléphone arabe annulé (un joueur est parti). L'hôte peut relancer un jeu.");
+  } else if (sec && room.phase !== "lobby" && room.mode === "quizz") {
+    sec.qAnswers.delete(player.id);
+    if (room.players.size < 2 && room.phase === "quizQuestion") cancelToLobby(room, "Quizz annulé (plus assez de joueurs).");
+    else if (room.phase === "quizQuestion" && sec.qAnswers.size >= room.players.size) closeQuizQuestion(room);
+  } else if (sec && room.phase !== "lobby" && room.mode === "petitbac") {
+    sec.bacAnswers.delete(player.id);
+    if (room.players.size < 2 && room.phase === "bacWrite") cancelToLobby(room, "Petit bac annulé (plus assez de joueurs).");
+    else if (room.phase === "bacWrite" && sec.bacAnswers.size >= room.players.size) closeBacRound(room);
+  } else if (sec && room.phase !== "lobby") {
     if (sec.impostors.includes(player.id) && room.phase !== "reveal") {
       // L'imposteur part en pleine manche : on annule la manche, retour au salon.
       room.phase = "lobby"; room.secret = null;
@@ -242,12 +437,66 @@ io.on("connection", (socket) => {
     cb && cb({ code: r.code, playerId: p.id });
   });
 
-  socket.on("start", ({mode, twoImp, difficulty} = {}, cb) => {
+  socket.on("start", ({mode, twoImp, difficulty, quizCount, bacRounds} = {}, cb) => {
     if (!room || player.id !== room.hostId) return fail(cb, "Seul l'hôte peut lancer la manche.");
-    if (!["mot","dessin","menteur"].includes(mode)) return fail(cb, "Mode inconnu.");
-    if (room.players.size < 3) return fail(cb, "Il faut au moins 3 joueurs.");
-    startRound(room, mode, twoImp, difficulty);
+    if (!["mot","dessin","menteur","quizz","telephone","petitbac"].includes(mode)) return fail(cb, "Mode inconnu.");
+    const min = (mode === "quizz" || mode === "petitbac") ? 2 : 3;
+    if (room.players.size < min) return fail(cb, "Il faut au moins " + min + " joueurs pour ce jeu.");
+    clearRoomTimer(room);
+    if (mode === "quizz") startQuiz(room, quizCount);
+    else if (mode === "petitbac") startBac(room, bacRounds);
+    else if (mode === "telephone") startTelephone(room);
+    else startRound(room, mode, twoImp, difficulty);
     broadcast(room); cb && cb({ ok:true });
+  });
+
+  socket.on("quizAnswer", ({choice} = {}, cb) => {
+    const s = room && room.secret;
+    if (!s || room.phase !== "quizQuestion") return fail(cb, "Pas le moment.");
+    const c = Number(choice);
+    if (!Number.isInteger(c) || c < 0 || c > 3) return fail(cb, "Choix invalide.");
+    if (!s.qAnswers.has(player.id)) s.qAnswers.set(player.id, { choice:c, at:Date.now() });
+    if (s.qAnswers.size >= room.players.size) closeQuizQuestion(room);
+    else broadcast(room);
+    cb && cb({ ok:true });
+  });
+
+  socket.on("bacSubmit", ({answers} = {}, cb) => {
+    const s = room && room.secret;
+    if (!s || room.phase !== "bacWrite") return fail(cb, "Pas le moment.");
+    const arr = Array.isArray(answers) ? answers : [];
+    s.bacAnswers.set(player.id, BAC_CATEGORIES.map((_,i) => cleanText(arr[i] || "", 40)));
+    if (s.bacAnswers.size >= room.players.size) closeBacRound(room);
+    else broadcast(room);
+    cb && cb({ ok:true });
+  });
+
+  socket.on("telText", ({text} = {}, cb) => {
+    const s = room && room.secret;
+    if (!s || room.phase !== "telWrite") return fail(cb, "Pas le moment.");
+    const t = cleanText(text, 140); if (!t) return fail(cb, "Phrase vide.");
+    s.telSubmissions.set(player.id, { type:"text", text:t, name:player.name });
+    if (s.telSubmissions.size >= room.players.size) closeTelStep(room);
+    else broadcast(room);
+    cb && cb({ ok:true });
+  });
+  socket.on("telDrawDone", (data, cb) => { if (typeof data === "function") cb = data;
+    const s = room && room.secret;
+    if (!s || room.phase !== "telDraw") return fail(cb, "Pas le moment.");
+    const cur = s.telSubmissions.get(player.id);
+    if (!cur) s.telSubmissions.set(player.id, { type:"draw", strokes:[], name:player.name, done:true });
+    else cur.done = true;
+    const doneCount = [...s.telSubmissions.values()].filter(x=>x.done).length;
+    if (doneCount >= room.players.size) closeTelStep(room);
+    else broadcast(room);
+    cb && cb({ ok:true });
+  });
+  socket.on("telErase", (data, cb) => { if (typeof data === "function") cb = data;
+    const s = room && room.secret;
+    if (!s || room.phase !== "telDraw") return fail(cb, "Pas le moment.");
+    const cur = s.telSubmissions.get(player.id);
+    if (cur && !cur.done) cur.strokes = [];
+    cb && cb({ ok:true });
   });
 
   socket.on("clue", ({text} = {}, cb) => {
@@ -277,6 +526,17 @@ io.on("connection", (socket) => {
   // Dessin temps réel : segments diffusés à tous, un trait par tour
   socket.on("segment", (seg) => {
     const s = room && room.secret;
+    if (s && room.phase === "telDraw") {
+      let cur = s.telSubmissions.get(player.id);
+      if (cur && cur.done) return;
+      if (!cur) { cur = { type:"draw", strokes:[], name:player.name, done:false };
+        s.telSubmissions.set(player.id, cur); }
+      if (cur.strokes.length > 4000) return;
+      const clamp2 = v => Math.max(0, Math.min(1, Number(v) || 0));
+      cur.strokes.push({ x1:clamp2(seg.x1), y1:clamp2(seg.y1), x2:clamp2(seg.x2), y2:clamp2(seg.y2),
+        color: player.color, playerId: player.id });
+      touch(room); return;
+    }
     if (!s || room.phase !== "draw" || s.order[s.turn] !== player.id) return;
     const clamp = v => Math.max(0, Math.min(1, Number(v) || 0));
     const clean = { x1:clamp(seg.x1), y1:clamp(seg.y1), x2:clamp(seg.x2), y2:clamp(seg.y2),
@@ -322,7 +582,18 @@ io.on("connection", (socket) => {
   socket.on("forceNext", (data, cb) => { if (typeof data === "function") cb = data;
     if (!room || player.id !== room.hostId) return fail(cb, "Seul l'hôte peut débloquer.");
     const s = room.secret; if (!s) return fail(cb, "Aucune manche.");
-    if (room.phase === "clue" || room.phase === "draw") {
+    if (room.phase === "quizQuestion") closeQuizQuestion(room);
+    else if (room.phase === "quizReveal") {
+      if (s.qIndex + 1 >= s.qTotal) { room.phase = "lobby"; room.secret = null; }
+      else { s.qIndex++; nextQuizQuestion(room); }
+    }
+    else if (room.phase === "bacWrite") closeBacRound(room);
+    else if (room.phase === "bacReveal") {
+      if (s.bacIndex + 1 >= s.bacTotal) { room.phase = "lobby"; room.secret = null; }
+      else { s.bacIndex++; nextBacRound(room); }
+    }
+    else if (room.phase === "telWrite" || room.phase === "telDraw") closeTelStep(room);
+    else if (room.phase === "clue" || room.phase === "draw") {
       s.turn++; s.turnStrokeStart = s.strokes.length;
       if (s.turn >= s.order.length) room.phase = "vote";
     } else if (room.phase === "answer") {
@@ -336,6 +607,7 @@ io.on("connection", (socket) => {
 
   socket.on("backToLobby", (data, cb) => { if (typeof data === "function") cb = data;
     if (!room || player.id !== room.hostId) return fail(cb, "Seul l'hôte peut relancer.");
+    clearRoomTimer(room);
     room.phase = "lobby"; room.secret = null;
     broadcast(room); cb && cb({ ok:true });
   });

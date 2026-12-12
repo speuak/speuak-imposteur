@@ -3,7 +3,7 @@
     "express": "^4.19.2",
     "socket.io": "^4.7.5"
   },
-  "description": "Salle de jeux — L'Imposteur multijoueur à distance (mot secret, dessin, qui a menti, chat, vocal)",
+  "description": "Salle de jeux multijoueur à distance — L'Imposteur, Quizz, Téléphone arabe dessiné, Petit bac (chat, vocal)",
   "devDependencies": {
     "socket.io-client": "^4.7.5"
   },
@@ -16,5 +16,5 @@
     "start": "node server.js",
     "test": "node test/test.js"
   },
-  "version": "1.1.2"
+  "version": "1.2.0"
 }

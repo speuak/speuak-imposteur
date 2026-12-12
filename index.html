@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>Salle de jeux — L'imposteur</title>
+<title>Salle de jeux — Imposteur, Quizz, Téléphone arabe, Petit bac</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -74,6 +74,22 @@ td.num{text-align:right}.delta{color:var(--green);font-weight:800}
 .ans:first-child{border-top:none}.ans .a{font-weight:800;text-align:right}
 .quit{color:#f0a08f;border-color:#6b3a30}
 .clue{display:flex;justify-content:space-between;padding:10px 4px;border-top:1px solid var(--line)}
+.timerbar{height:10px;background:var(--bg2);border:1px solid var(--line);border-radius:999px;overflow:hidden;margin:10px 0}
+.timerbar i{display:block;height:100%;background:linear-gradient(92deg,var(--gold),var(--coral));transition:width .5s linear}
+.qchoice{width:100%;text-align:left;margin:7px 0;min-height:58px;font-size:1.05rem}
+.qchoice.good{border-color:var(--green);background:#0b3d2e;color:#a7f3d0}
+.qchoice.bad{border-color:var(--coral);background:#4a1020;color:#fecaca}
+.qchoice.mine{outline:2px solid var(--gold)}
+.bacrow{display:flex;align-items:center;gap:10px;margin:8px 0}
+.bacrow label{flex:0 0 118px;font-weight:700;color:var(--mut)}
+.bacrow input{margin:0;text-align:left;font-size:1.05rem;min-height:52px}
+.letter{font-size:4.2rem;font-weight:900;color:var(--gold);text-align:center;font-family:Fraunces,Georgia,serif;line-height:1}
+.podium{display:flex;align-items:flex-end;justify-content:center;gap:10px;margin:18px 0}
+.pod{flex:1;max-width:150px;text-align:center;background:var(--bg2);border:1px solid var(--line);border-radius:16px 16px 0 0;padding:14px 6px}
+.pod.first{border-color:var(--gold);background:#3a2f14;padding-top:30px}
+.chainstep{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0}
+.chainstep .who{color:var(--mut);font-size:.9rem;font-weight:700}
+.chainstep .phrase{font-family:Fraunces,Georgia,serif;font-size:1.35rem;margin-top:6px}
 </style>
 </head>
 <body>
@@ -86,15 +102,21 @@ td.num{text-align:right}.delta{color:var(--green);font-weight:800}
 "use strict";
 var app=document.getElementById("app");
 var socket=io();
-var S=null, myMode="mot", twoImp=false, myDiff=1, errorMsg="";
+var S=null, myMode="mot", twoImp=false, myDiff=1, errorMsg="", quizCount=10, bacRounds=3, bacDraft={}, telDraft="", telChain=0;
 var RULES={
 mot:["L’hôte crée la partie et partage le code (ou le lien WhatsApp). Chacun rejoint depuis son téléphone, où qu’il soit.","Quand vous êtes au moins 3, l’hôte choisit « Mot secret » et lance la manche.","Chaque téléphone affiche en secret le même mot… sauf celui de l’imposteur, qui ne voit que la catégorie.","À tour de rôle, chacun écrit UN mot-indice : assez précis pour prouver qu’il connaît le mot, assez vague pour ne pas le donner à l’imposteur.","Quand tous les indices sont affichés, discutez dans le chat (ou au micro), puis votez en secret pour l’imposteur.","Si l’imposteur est démasqué, il peut deviner le mot pour gagner 2 points bonus. Les scores s’additionnent de manche en manche.","Pour partir : bouton « 🚪 Quitter la partie » (en bas de l’écran). Tu reviens à l’accueil et tu peux créer ou rejoindre une autre partie."],
 dessin:["L’hôte crée la partie, partage le code, chacun rejoint depuis son téléphone.","L’hôte choisit « Dessin » et lance la manche (3 joueurs minimum).","Tout le monde voit le sujet à dessiner… sauf l’imposteur, qui ne voit que la catégorie.","À tour de rôle, chacun ajoute UN seul trait au dessin commun, en direct sur tous les téléphones. Deux tours de table. Trait raté ou involontaire ? Le bouton « Effacer mon trait » l’enlève tant que tu n’as pas cliqué « Trait terminé ».","Ensuite, votez en secret : qui dessinait sans connaître le sujet ?","Imposteur démasqué = il peut deviner le sujet pour 2 points bonus."],
-menteur:["L’hôte crée la partie, partage le code, chacun rejoint depuis son téléphone.","L’hôte choisit « Qui a menti ? » et lance la manche (3 joueurs minimum).","Chacun reçoit une question et répond en secret. Attention : le menteur a reçu une question différente, sans le savoir !","Toutes les réponses s’affichent, mélangées. Discutez dans le chat (ou au micro) : quelle réponse ne colle pas à la question des autres ?","Votez en secret pour le menteur. Les scores s’additionnent de manche en manche."]};
+menteur:["L’hôte crée la partie, partage le code, chacun rejoint depuis son téléphone.","L’hôte choisit « Qui a menti ? » et lance la manche (3 joueurs minimum).","Chacun reçoit une question et répond en secret. Attention : le menteur a reçu une question différente, sans le savoir !","Toutes les réponses s’affichent, mélangées. Discutez dans le chat (ou au micro) : quelle réponse ne colle pas à la question des autres ?","Votez en secret pour le menteur. Les scores s’additionnent de manche en manche."],
+quizz:["L’hôte crée la partie, partage le code, chacun rejoint depuis son téléphone (2 joueurs minimum).","L’hôte choisit « Quizz » et le nombre de questions (5, 10 ou 15), puis lance.","Tout le monde voit la même question, avec 4 choix, et répond en même temps : tu as 20 secondes, la barre en haut défile !","Bonne réponse : 100 points, plus un bonus de rapidité jusqu’à 100 points. Mauvaise réponse ou trop lent : 0.","Après chaque question, la bonne réponse s’affiche avec les points de chacun. À la fin : podium !","L’hôte clique « Question suivante » pour avancer (ou « ⏭ » pour clore une question si quelqu’un traîne)."],
+telephone:["L’hôte crée la partie, partage le code, chacun rejoint depuis son téléphone (3 joueurs minimum, plus on est, plus c’est drôle).","Étape 1 : chacun écrit une phrase de départ, secrète. Sois inventif : « Un pingouin fait du ski sur la Lune »…","Étape 2 : ta phrase part chez un autre joueur, qui doit la DESSINER (sans écrire de mots !).","Étape 3 : le dessin part chez un troisième joueur, qui écrit ce qu’il comprend. Puis on redessine, on réécrit… jusqu’à ce que tout le monde ait contribué à chaque chaîne.","À la fin, on révèle chaque chaîne étape par étape : la phrase de départ, le dessin, la description… Fous rires garantis.","Tu as 2 minutes par étape. L’hôte peut clore une étape avec « ⏭ » si quelqu’un est absent."],
+petitbac:["L’hôte crée la partie, partage le code, chacun rejoint depuis son téléphone (2 joueurs minimum).","L’hôte choisit « Petit bac » et le nombre de manches (3 ou 5), puis lance.","Une lettre est tirée au sort. Tu as 90 secondes pour remplir les 6 catégories (prénom, animal, pays ou ville, métier, objet, aliment) avec des mots commençant par cette lettre.","Quand tu as fini, clique « J’ai fini ! ». La manche se clôt quand tout le monde a envoyé (ou à la fin du temps).","Points : réponse unique = 10, même réponse qu’un autre joueur = 5, vide ou mauvaise lettre = 0.","Astuce : un mot rare vaut mieux qu’un mot évident que tout le monde va trouver !"]};
 function rulesHtml(m){return '<details class="rules"><summary>📖 Comment ça marche ? (pas à pas)</summary><ol>'+RULES[m].map(function(r){return "<li>"+r+"</li>";}).join("")+"</ol></details>";}
 var MODES={mot:{t:"Mot secret",ico:"🤫",cls:"primary",d:"Tous connaissent le mot… sauf l'imposteur. Un indice chacun, puis vote !"},
 dessin:{t:"Dessin",ico:"🎨",cls:"primary teal",d:"Un dessin collectif en direct, un trait chacun. L'imposteur ne sait pas quoi dessiner !"},
-menteur:{t:"Qui a menti ?",ico:"🕵️",cls:"primary coral",d:"Tous répondent à la même question… sauf le menteur, qui en a une autre."}};
+menteur:{t:"Qui a menti ?",ico:"🕵️",cls:"primary coral",d:"Tous répondent à la même question… sauf le menteur, qui en a une autre."},
+quizz:{t:"Quizz",ico:"🧠",cls:"primary",d:"Culture générale en famille : 4 choix, 20 secondes, plus tu réponds vite, plus tu marques !"},
+telephone:{t:"Téléphone arabe dessiné",ico:"📞",cls:"primary teal",d:"Une phrase devient un dessin, qui devient une phrase… Révélation hilarante à la fin !"},
+petitbac:{t:"Petit bac",ico:"🔤",cls:"primary coral",d:"Une lettre, 6 catégories, 90 secondes. Réponse unique = 10 points, doublon = 5 !"}};
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
 function dot(p){return '<span class="dot" style="background:'+p.color+'"></span>';}
 function me(){return S.players.find(function(p){return p.id===S.me;});}
@@ -125,7 +147,15 @@ function home(){
   '<h2 style="margin-top:18px">…ou rejoins celle d’un ami</h2><input id="code" maxlength="5" placeholder="CODE" value="'+esc(code)+'" style="text-transform:uppercase;letter-spacing:.3em">'+
   '<button class="primary teal" onclick="joinGame()">Rejoindre avec ce code</button></div>'+err()+
   rulesHtml("mot")+
-  '<div class="game soon"><div class="eyebrow">À venir</div><h2>Le quizz</h2><p>Un quizz à plusieurs, en ligne. Le prochain jeu de la salle.</p><span class="tag">Bientôt</span></div>');
+  '<div class="game"><div class="eyebrow">Réflexes et culture</div><h2>Le <span class="grad">quizz</span></h2>'+
+  '<p>126 questions de culture générale en famille. Tout le monde répond en même temps, 20 secondes par question, bonus de rapidité et podium final.</p>'+
+  '<span class="tag">2 à 12 joueurs</span><span class="cta">Dans le salon ↑</span></div>'+rulesHtml("quizz")+
+  '<div class="game"><div class="eyebrow">Phrase, dessin, fou rire</div><h2>Téléphone arabe <span class="grad">dessiné</span></h2>'+
+  '<p>Chacun écrit une phrase, un autre la dessine, un troisième décrit le dessin… et on révèle les chaînes à la fin.</p>'+
+  '<span class="tag">3 à 12 joueurs</span><span class="cta">Dans le salon ↑</span></div>'+rulesHtml("telephone")+
+  '<div class="game"><div class="eyebrow">Le classique</div><h2>Petit <span class="grad">bac</span></h2>'+
+  '<p>Une lettre, six catégories, 90 secondes. Réponse unique : 10 points. Doublon : 5 points.</p>'+
+  '<span class="tag">2 à 12 joueurs</span><span class="cta">Dans le salon ↑</span></div>'+rulesHtml("petitbac"));
 }
 function getName(){var n=document.getElementById("name").value.trim();localStorage.setItem("impName",n);return n;}
 function createGame(){errorMsg="";var old=savedSession();
@@ -165,7 +195,7 @@ function quitBtn(){return '<button class="ghost small quit" style="margin-top:18
 
 function lobby(){
   var link=location.origin+"/?code="+S.code;
-  var wa="https://wa.me/?text="+encodeURIComponent("🎭 Rejoins ma partie de L'Imposteur ! Code : "+S.code+" — "+link);
+  var wa="https://wa.me/?text="+encodeURIComponent("🎲 Rejoins ma partie dans la salle de jeux ! Code : "+S.code+" — "+link);
   var h='<div class="hero"><span class="mask">🎭</span><h1>Partie <span class="grad">'+S.code+'</span></h1>'+
   '<p>Partage ce code ou le lien, chacun rejoint depuis son téléphone.</p></div>'+
   '<div class="card center"><div class="code">'+S.code+'</div>'+
@@ -177,17 +207,23 @@ function lobby(){
   if(isHost()){
     h+='<div class="card"><h2>Mode de jeu</h2>'+Object.keys(MODES).map(function(m){
       return '<button class="mode'+(myMode===m?" sel":"")+'" onclick="myMode=\''+m+'\';lobby()"><span class="ico">'+MODES[m].ico+'</span><span><b>'+MODES[m].t+'</b><span>'+MODES[m].d+'</span></span></button>';}).join("")+
-    '<h2 style="margin-top:16px">Niveau de difficulté (mot secret)</h2><div class="diff">'+
+    (myMode==="mot"?'<h2 style="margin-top:16px">Niveau de difficulté (mot secret)</h2><div class="diff">'+
     [[1,"1 · Courant"],[2,"2 · + Concepts"],[3,"3 · Tout"]].map(function(d){
-      return '<button class="'+(myDiff===d[0]?"sel":"")+'" onclick="myDiff='+d[0]+';lobby()">'+d[1]+'</button>';}).join("")+'</div>'+
+      return '<button class="'+(myDiff===d[0]?"sel":"")+'" onclick="myDiff='+d[0]+';lobby()">'+d[1]+'</button>';}).join("")+'</div>':"")+
+    ((myMode==="mot"||myMode==="dessin"||myMode==="menteur")?
     '<div class="row"><span><b>2 imposteurs</b><br><span class="muted">À partir de 8 joueurs</span></span>'+
-    '<button class="small" onclick="twoImp=!twoImp;lobby()">'+(twoImp?"Oui ✓":"Non")+'</button></div>'+
-    '<button class="primary" '+(S.players.length<3?"disabled":"")+' onclick="startGame()">Lancer la manche '+(S.round+1)+'</button>'+
-    (S.players.length<3?'<p class="center muted">Il faut au moins 3 joueurs.</p>':"")+'</div>';
+    '<button class="small" onclick="twoImp=!twoImp;lobby()">'+(twoImp?"Oui ✓":"Non")+'</button></div>':"")+
+    (myMode==="quizz"?'<h2 style="margin-top:16px">Nombre de questions</h2><div class="diff">'+
+    [5,10,15].map(function(n){return '<button class="'+(quizCount===n?"sel":"")+'" onclick="quizCount='+n+';lobby()">'+n+' questions</button>';}).join("")+'</div>':"")+
+    (myMode==="petitbac"?'<h2 style="margin-top:16px">Nombre de manches</h2><div class="diff">'+
+    [3,5].map(function(n){return '<button class="'+(bacRounds===n?"sel":"")+'" onclick="bacRounds='+n+';lobby()">'+n+' manches</button>';}).join("")+'</div>':"")+
+    (function(){var min=(myMode==="quizz"||myMode==="petitbac")?2:3;
+      return '<button class="primary" '+(S.players.length<min?"disabled":"")+' onclick="startGame()">Lancer : '+MODES[myMode].t+'</button>'+
+      (S.players.length<min?'<p class="center muted">Il faut au moins '+min+' joueurs pour ce jeu.</p>':"");})()+'</div>';
   } else h+='<p class="center muted">En attente de l’hôte…</p>';
   render(h+rulesHtml(myMode)+err()+"<div class=\"center\">"+quitBtn()+"</div>");
 }
-function startGame(){socket.emit("start",{mode:myMode,twoImp:twoImp,difficulty:myDiff},function(r){if(r&&r.error){errorMsg=r.error;lobby();}});}
+function startGame(){socket.emit("start",{mode:myMode,twoImp:twoImp,difficulty:myDiff,quizCount:quizCount,bacRounds:bacRounds},function(r){if(r&&r.error){errorMsg=r.error;lobby();}});}
 function scoreTable(deltas){
   var order=S.players.slice().sort(function(a,b){return b.score-a.score;});
   if(!order.some(function(p){return p.score>0;})&&!deltas)return "";
@@ -294,6 +330,197 @@ function revealScreen(){
   else h+='<p class="center muted">L’hôte peut lancer une nouvelle manche.</p>';
   render(h+'<div class="center">'+quitBtn()+'</div>');
 }
+/* ===== Quizz ===== */
+function timerBar(endsAt,totalMs){
+  return '<div class="timerbar"><i data-ends="'+endsAt+'" data-total="'+totalMs+'" style="width:100%"></i></div>';
+}
+setInterval(function(){
+  document.querySelectorAll("[data-ends]").forEach(function(el){
+    var left=+el.getAttribute("data-ends")-Date.now(), total=+el.getAttribute("data-total");
+    el.style.width=Math.max(0,Math.min(100,left/total*100))+"%";
+  });
+  document.querySelectorAll("[data-countdown]").forEach(function(el){
+    var left=Math.max(0,Math.ceil((+el.getAttribute("data-countdown")-Date.now())/1000));
+    el.textContent=left+" s";
+  });
+},250);
+function podiumHtml(){
+  var order=S.players.slice().sort(function(a,b){return b.score-a.score;});
+  var top=order.slice(0,3);
+  var heights=[110,150,90], orderIdx=[1,0,2], medals=["🥈","🥇","🥉"];
+  var h='<div class="podium">';
+  orderIdx.forEach(function(idx,pos){
+    var p=top[idx]; if(!p)return;
+    h+='<div class="pod'+(idx===0?" first":"")+'" style="min-height:'+heights[pos]+'px">'+
+      '<div style="font-size:34px">'+medals[pos]+'</div>'+dot(p)+' <b>'+esc(p.name)+'</b>'+
+      '<div class="muted">'+p.score+' pts</div></div>';
+  });
+  return h+'</div>';
+}
+function quizScreen(){
+  var q=S.quiz;
+  var h='<h2>🧠 Quizz — question '+(q.index+1)+'/'+q.total+'</h2>'+timerBar(q.endsAt,20000)+
+  '<div class="card secret"><div class="cat">'+esc(q.category)+'</div>'+
+  '<div class="word" style="font-size:1.6rem">'+esc(q.question)+'</div>'+
+  '<p>⏱️ <span data-countdown="'+q.endsAt+'">20 s</span> · Réponses : '+q.answeredCount+'/'+S.players.length+'</p></div>';
+  h+=q.choices.map(function(c,i){
+    return '<button class="qchoice'+(q.myAnswer===i?" mine sel":"")+'" '+(q.myAnswer!==null?"disabled":"")+
+      ' onclick="quizAnswer('+i+')"><b>'+"ABCD"[i]+'.</b> '+esc(c)+'</button>';}).join("");
+  if(q.myAnswer!==null)h+='<p class="center">Réponse envoyée ✓ En attente des autres…</p>';
+  render(h+rulesHtml('quizz')+err()+hostBar("⏭ Clore la question (hôte)")+'<div class="center">'+quitBtn()+'</div>');
+}
+function quizAnswer(i){socket.emit("quizAnswer",{choice:i},function(r){if(r&&r.error){errorMsg=r.error;quizScreen();}});}
+function quizRevealScreen(){
+  var q=S.quiz;
+  var h='<h2>🧠 Quizz — réponse '+(q.index+1)+'/'+q.total+'</h2>'+
+  '<div class="card secret"><div class="cat">'+esc(q.category)+'</div>'+
+  '<div class="word" style="font-size:1.4rem">'+esc(q.question)+'</div></div>';
+  h+=q.choices.map(function(c,i){
+    var cls=i===q.correct?" good":(q.myAnswer===i?" bad":"");
+    return '<div class="qchoice'+cls+(q.myAnswer===i?" mine":"")+'" style="border:1px solid var(--line);border-radius:16px;padding:14px 18px">'+
+      '<b>'+"ABCD"[i]+'.</b> '+esc(c)+(i===q.correct?" ✓":"")+(q.myAnswer===i?" (ta réponse)":"")+'</div>';}).join("");
+  h+='<div class="card"><h2>Points de la question</h2>'+q.results.slice().sort(function(a,b){return b.pts-a.pts;}).map(function(r){
+    return '<div class="clue"><span>'+esc(r.name)+'</span><b>'+(r.choice===null?"— trop lent":(r.pts>0?"+"+r.pts+" pts":"0"))+'</b></div>';}).join("")+
+    scoreTable(q.deltas)+'</div>';
+  if(q.isFinal){
+    h+='<div class="banner win"><div class="big">🏆 Fin du quizz !</div>'+podiumHtml()+'</div>';
+    if(isHost())h+='<button class="primary" onclick="socket.emit(\'backToLobby\',function(){})">Retour au salon</button>';
+    else h+='<p class="center muted">L’hôte peut relancer un jeu depuis le salon.</p>';
+  } else if(isHost()){
+    h+='<button class="primary" onclick="socket.emit(\'forceNext\',function(){})">Question suivante →</button>';
+  } else h+='<p class="center muted">En attente de l’hôte pour la question suivante…</p>';
+  render(h+err()+'<div class="center">'+quitBtn()+'</div>');
+}
+/* ===== Petit bac ===== */
+function bacScreen(){
+  var b=S.bac;
+  var h='<h2>🔤 Petit bac — manche '+(b.roundIndex+1)+'/'+b.total+'</h2>'+timerBar(b.endsAt,90000)+
+  '<div class="card"><div class="letter">'+esc(b.letter)+'</div>'+
+  '<p class="center">Des mots en <b>'+esc(b.letter)+'</b> ! ⏱️ <span data-countdown="'+b.endsAt+'">90 s</span>'+
+  ' · Envoyés : '+b.submittedCount+'/'+S.players.length+'</p></div>';
+  if(b.mySubmitted){
+    h+='<div class="card"><h2>Tes réponses ✓</h2>'+b.categories.map(function(cat,i){
+      return '<div class="clue"><span>'+esc(cat)+'</span><b>'+esc((b.myAnswers||[])[i]||"—")+'</b></div>';}).join("")+
+      '<p class="center muted">En attente des autres…</p></div>';
+  } else {
+    h+='<div class="card">'+b.categories.map(function(cat,i){
+      return '<div class="bacrow"><label>'+esc(cat)+'</label>'+
+      '<input id="bac'+i+'" maxlength="40" placeholder="'+esc(b.letter)+'…" value="'+esc(bacDraft[i]||"")+'" '+
+      'oninput="bacDraft['+i+']=this.value"></div>';}).join("")+
+      '<button class="primary coral" onclick="bacSubmit()">J’ai fini !</button>'+
+      '<p class="center muted">Réponse unique = 10 pts · doublon = 5 pts · vide = 0</p></div>';
+  }
+  render(h+rulesHtml('petitbac')+err()+hostBar("⏭ Clore la manche (hôte)")+'<div class="center">'+quitBtn()+'</div>');
+}
+function bacSubmit(){
+  var answers=S.bac.categories.map(function(_,i){
+    var el=document.getElementById("bac"+i); return el?el.value:(bacDraft[i]||"");});
+  socket.emit("bacSubmit",{answers:answers},function(r){if(r&&r.error){errorMsg=r.error;bacScreen();}});
+}
+function bacRevealScreen(){
+  var b=S.bac;
+  var h='<h2>🔤 Petit bac — résultats, lettre '+esc(b.letter)+'</h2>';
+  b.results.slice().sort(function(x,y){return y.total-x.total;}).forEach(function(r){
+    h+='<div class="card"><h2>'+esc(r.name)+' — +'+r.total+' pts</h2>'+
+    r.cells.map(function(c){
+      var badge=c.status==="unique"?"✅ 10":c.status==="doublon"?"👥 5 (doublon)":c.status==="invalide"?"❌ 0":"— 0";
+      return '<div class="clue"><span class="muted">'+esc(c.category)+'</span><span><b>'+esc(c.text||"—")+'</b> · '+badge+'</span></div>';
+    }).join("")+'</div>';
+  });
+  h+='<div class="card">'+scoreTable(b.deltas)+'</div>';
+  if(b.isFinal){
+    h+='<div class="banner win"><div class="big">🏆 Fin du petit bac !</div>'+podiumHtml()+'</div>';
+    if(isHost())h+='<button class="primary" onclick="socket.emit(\'backToLobby\',function(){})">Retour au salon</button>';
+    else h+='<p class="center muted">L’hôte peut relancer un jeu depuis le salon.</p>';
+  } else if(isHost()){
+    h+='<button class="primary" onclick="socket.emit(\'forceNext\',function(){})">Manche suivante →</button>';
+  } else h+='<p class="center muted">En attente de l’hôte pour la manche suivante…</p>';
+  render(h+err()+'<div class="center">'+quitBtn()+'</div>');
+}
+/* ===== Téléphone arabe dessiné ===== */
+function telWriteScreen(){
+  var t=S.tel;
+  var h='<h2>📞 Téléphone arabe — étape '+(t.step+1)+'/'+t.totalSteps+'</h2>'+timerBar(t.endsAt,120000);
+  if(t.step===0)
+    h+='<div class="card secret"><div class="cat">À toi d’inventer</div>'+
+      '<div class="word" style="font-size:1.5rem">Écris une phrase de départ</div>'+
+      '<p>Quelque chose de visuel et d’un peu fou, qu’un autre joueur devra dessiner !</p></div>';
+  else
+    h+='<p class="center">Voici le dessin de <b>'+esc(t.promptFrom||"")+'</b>. Que représente-t-il ?</p>'+
+      '<canvas class="draw" id="telfrom" width="600" height="600"></canvas>';
+  if(t.mySubmitted)
+    h+='<p class="center">Envoyé ✓ En attente des autres… '+t.submittedCount+'/'+S.players.length+'</p>';
+  else
+    h+='<div class="card"><input id="teltext" maxlength="140" placeholder="'+
+      (t.step===0?"Ex. Un pingouin fait du ski sur la Lune":"Ce que je vois…")+'" value="'+esc(telDraft)+
+      '" oninput="telDraft=this.value">'+
+      '<button class="primary teal" onclick="telSendText()">Envoyer en secret</button></div>';
+  render(h+rulesHtml('telephone')+err()+hostBar("⏭ Clore l’étape (hôte)")+'<div class="center">'+quitBtn()+'</div>');
+  if(t.step>0){canvas=document.getElementById("telfrom");ctx=canvas.getContext("2d");
+    ctx.lineCap="round";ctx.lineJoin="round";ctx.lineWidth=7;(t.promptStrokes||[]).forEach(drawSeg);}
+}
+function telSendText(){
+  var v=document.getElementById("teltext").value;
+  socket.emit("telText",{text:v},function(r){
+    if(r&&r.error){errorMsg=r.error;telWriteScreen();}else telDraft="";});
+}
+function telDrawScreen(){
+  var t=S.tel;
+  var h='<h2>📞 Téléphone arabe — étape '+(t.step+1)+'/'+t.totalSteps+'</h2>'+timerBar(t.endsAt,120000)+
+  '<div class="card secret"><div class="cat">Dessine cette phrase (sans écrire de mots !)</div>'+
+  '<div class="word" style="font-size:1.6rem">« '+esc(t.promptText||"")+' »</div>'+
+  '<p>phrase de '+esc(t.promptFrom||"")+'</p></div>'+
+  '<canvas class="draw" id="cv" width="600" height="600"></canvas>';
+  if(t.mySubmitted)
+    h+='<p class="center">Dessin envoyé ✓ En attente des autres… '+t.submittedCount+'/'+S.players.length+'</p>';
+  else
+    h+='<div style="display:flex;gap:8px;margin-top:14px">'+
+      '<button class="ghost" style="flex:1" onclick="telErase()">🧽 Tout effacer</button>'+
+      '<button class="primary teal" style="flex:1" onclick="telDrawDone()">Dessin terminé ✓</button></div>';
+  render(h+err()+hostBar("⏭ Clore l’étape (hôte)")+'<div class="center">'+quitBtn()+'</div>');
+  canvas=document.getElementById("cv");ctx=canvas.getContext("2d");
+  ctx.lineCap="round";ctx.lineJoin="round";ctx.lineWidth=7;
+  if(!t.mySubmitted){
+    var pos=function(e){var r=canvas.getBoundingClientRect();var tt=e.touches?e.touches[0]:e;
+      return {x:(tt.clientX-r.left)/r.width,y:(tt.clientY-r.top)/r.height};};
+    canvas.addEventListener("pointerdown",function(e){e.preventDefault();drawing=true;last=pos(e);canvas.setPointerCapture(e.pointerId);});
+    canvas.addEventListener("pointermove",function(e){e.preventDefault();if(!drawing)return;var p=pos(e);
+      var seg={x1:last.x,y1:last.y,x2:p.x,y2:p.y,color:me().color};drawSeg(seg);socket.emit("segment",seg);last=p;});
+    var stop=function(){drawing=false;};
+    canvas.addEventListener("pointerup",stop);canvas.addEventListener("pointercancel",stop);
+  }
+}
+function telErase(){
+  socket.emit("telErase",function(){});
+  if(ctx)ctx.clearRect(0,0,600,600);
+}
+function telDrawDone(){socket.emit("telDrawDone",function(r){if(r&&r.error){errorMsg=r.error;telDrawScreen();}});}
+function telRevealScreen(){
+  var t=S.tel, chains=t.chains||[];
+  if(telChain>=chains.length)telChain=0;
+  var ch=chains[telChain];
+  var h='<h2>📞 Téléphone arabe — la révélation !</h2>'+
+  '<p class="center">Chaîne '+(telChain+1)+'/'+chains.length+' · départ de <b>'+esc(ch?ch.ownerName:"")+'</b></p>';
+  if(ch)ch.steps.forEach(function(e,i){
+    if(!e)return;
+    h+='<div class="chainstep"><div class="who">Étape '+(i+1)+' · '+esc(e.name)+(e.type==="draw"?" a dessiné":" a écrit")+'</div>';
+    if(e.type==="text")h+='<div class="phrase">« '+esc(e.text||"")+' »</div>';
+    else h+='<canvas class="draw telcv" data-chain="'+telChain+'" data-step="'+i+'" width="600" height="600" style="margin-top:8px"></canvas>';
+    h+='</div>';
+  });
+  h+='<div style="display:flex;gap:8px;margin:14px 0">'+
+    '<button class="ghost" style="flex:1" '+(telChain===0?"disabled":"")+' onclick="telChain--;telRevealScreen()">← Chaîne précédente</button>'+
+    '<button class="ghost" style="flex:1" '+(telChain>=chains.length-1?"disabled":"")+' onclick="telChain++;telRevealScreen()">Chaîne suivante →</button></div>';
+  if(isHost())h+='<button class="primary" onclick="socket.emit(\'backToLobby\',function(){})">Retour au salon</button>';
+  else h+='<p class="center muted">L’hôte peut relancer un jeu depuis le salon.</p>';
+  render(h+err()+'<div class="center">'+quitBtn()+'</div>');
+  document.querySelectorAll(".telcv").forEach(function(cv){
+    var c2=cv.getContext("2d");c2.lineCap="round";c2.lineJoin="round";c2.lineWidth=7;
+    var e=chains[+cv.getAttribute("data-chain")].steps[+cv.getAttribute("data-step")];
+    (e.strokes||[]).forEach(function(sg){c2.strokeStyle=sg.color;c2.beginPath();
+      c2.moveTo(sg.x1*600,sg.y1*600);c2.lineTo(sg.x2*600,sg.y2*600);c2.stroke();});
+  });
+}
 socket.on("state",function(st){S=st;errorMsg="";renderDock();syncVoicePeers();
   if(st.phase==="lobby")lobby();
   else if(st.phase==="clue")clueScreen();
@@ -302,6 +529,13 @@ socket.on("state",function(st){S=st;errorMsg="";renderDock();syncVoicePeers();
   else if(st.phase==="vote")voteScreen();
   else if(st.phase==="guess")guessScreen();
   else if(st.phase==="reveal")revealScreen();
+  else if(st.phase==="quizQuestion")quizScreen();
+  else if(st.phase==="quizReveal")quizRevealScreen();
+  else if(st.phase==="bacWrite")bacScreen();
+  else if(st.phase==="bacReveal")bacRevealScreen();
+  else if(st.phase==="telWrite")telWriteScreen();
+  else if(st.phase==="telDraw")telDrawScreen();
+  else if(st.phase==="telReveal")telRevealScreen();
 });
 socket.on("connect",function(){
   var saved=savedSession();
