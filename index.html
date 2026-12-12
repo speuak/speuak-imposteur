@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Salle de jeux — L'imposteur</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg:#15141d;--bg2:#1e1c2b;--card:#211e30;--card2:#292540;--line:#3a3454;--txt:#ece9f5;--mut:#a49ec0;--vio:#8b5cf6;--teal:#5fa195;--coral:#e2553c;--gold:#d8a93f;--green:#34d399;--radius:20px}
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--txt);min-height:100vh;
+background:radial-gradient(1200px 600px at 50% -10%,#2a2138 0%,transparent 60%),radial-gradient(700px 500px at -10% 30%,#17302b 0%,transparent 55%),var(--bg)}
+#app{max-width:640px;margin:0 auto;padding:14px 16px 24px}
+.copyright{text-align:center;color:var(--mut);opacity:.55;font-size:.78rem;letter-spacing:.18em;padding:10px 0 0;font-weight:600}
+footer.copyright{padding:0 0 26px}
+h1,h2,.word,.big{font-family:Fraunces,Georgia,serif}
+.eyebrow{font-size:.72rem;letter-spacing:.32em;text-transform:uppercase;color:var(--gold);font-weight:700;text-align:center}
+.game{display:block;text-decoration:none;color:var(--txt);background:linear-gradient(160deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin:14px 0;text-align:left;width:100%}
+.game h2{font-size:1.9rem;margin:4px 0}.game .eyebrow{text-align:left}
+.tag{display:inline-block;padding:4px 10px;border:1px solid var(--line);border-radius:999px;color:var(--mut);font-size:.85rem;font-weight:600}
+.cta{float:right;color:var(--gold);font-weight:800}
+.soon{opacity:.55}
+details.rules{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:12px 16px;margin:12px 0;text-align:left}
+details.rules summary{cursor:pointer;font-weight:800;color:var(--gold)}
+details.rules ol{margin:10px 0 4px;padding-left:22px;line-height:1.55;color:var(--mut)}
+#dock{max-width:640px;margin:0 auto;padding:0 16px 40px;display:none}
+#chatlog{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.msg{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:8px 12px;line-height:1.4;word-break:break-word}
+.msg .who{font-weight:800}.msg .when{color:var(--mut);font-size:.78rem;margin-left:6px}
+.chatrow{display:flex;gap:8px}.chatrow input{margin:0;text-align:left;font-size:1rem;font-weight:500}
+.vpeer{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:var(--bg2);border:1px solid var(--line);margin:3px;font-weight:700}
+.vpeer.speaking{border-color:var(--green);box-shadow:0 0 0 2px rgba(52,211,153,.35)}
+.diff{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.diff button.sel{border-color:var(--gold);color:var(--gold);background:#3a2f14}
+@keyframes pop{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes wiggle{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+.screen{animation:pop .35s ease both}
+h1{font-size:2.5rem;margin:8px 0 6px}h2{font-size:1.5rem;margin:0 0 8px}p{line-height:1.5;color:var(--mut)}
+.hero{text-align:center;padding:14px 0 4px}.mask{font-size:64px;display:inline-block;animation:wiggle 3s ease-in-out infinite}
+.grad{color:var(--coral);font-style:italic}
+.card{background:linear-gradient(160deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin:14px 0}
+button{font:inherit;cursor:pointer;border-radius:16px;min-height:52px;padding:12px 18px;font-weight:700;color:var(--txt);background:var(--card2);border:1px solid var(--line)}
+button:active{transform:scale(.97)}button:disabled{opacity:.38}
+.primary{background:linear-gradient(92deg,#c2452f,var(--coral));border:none;color:#fff;font-size:1.12rem;width:100%}
+.primary.teal{background:linear-gradient(92deg,#0d9488,var(--teal))}.primary.coral{background:linear-gradient(92deg,#e11d48,var(--coral))}
+.primary.wa{background:linear-gradient(92deg,#128c4a,#25d366)}
+.ghost{background:transparent}.small{min-height:40px;padding:8px 14px;font-size:.92rem;border-radius:12px}
+.mode{display:flex;gap:16px;align-items:center;text-align:left;width:100%;padding:18px;margin:12px 0;border-radius:var(--radius)}
+.mode .ico{font-size:40px;width:68px;height:68px;display:grid;place-items:center;border-radius:18px;background:rgba(255,255,255,.07);flex:0 0 auto}
+.mode b{font-size:1.25rem;display:block}.mode span{color:var(--mut);display:block;line-height:1.4}
+.mode.sel{border-color:var(--gold);background:#3d2f10}
+input{width:100%;font:inherit;font-size:1.2rem;font-weight:700;text-align:center;color:var(--txt);background:var(--bg2);border:2px solid var(--line);border-radius:16px;min-height:60px;padding:12px;outline:none;margin:8px 0}
+input:focus{border-color:var(--vio)}
+.code{font-size:2.6rem;font-weight:800;letter-spacing:.25em;text-align:center;color:var(--gold)}
+.dot{display:inline-block;width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.35);vertical-align:middle}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:999px;background:var(--bg2);border:1px solid var(--line);font-weight:700;margin:4px}
+.chip.off{opacity:.4}.chip.now{border-color:var(--gold);color:var(--gold)}
+.secret{text-align:center;padding:20px 10px}.secret .word{font-size:2.4rem;font-weight:800;margin:14px 0}
+.secret .cat{color:var(--gold);font-weight:800;text-transform:uppercase;letter-spacing:.08em}
+.imp{display:inline-block;background:linear-gradient(92deg,#e11d48,var(--coral));color:#fff;font-weight:800;padding:8px 18px;border-radius:999px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
+.choice{display:flex;align-items:center;gap:10px;text-align:left;min-height:60px}
+.choice.sel{border-color:var(--gold);background:#3d2f10;color:var(--gold)}
+canvas.draw{width:100%;aspect-ratio:1/1;background:#fdfbf5;border-radius:18px;border:3px solid var(--line);touch-action:none;display:block}
+table{width:100%;border-collapse:collapse}td{padding:10px 6px;border-top:1px solid var(--line)}tr:first-child td{border-top:none}
+td.num{text-align:right}.delta{color:var(--green);font-weight:800}
+.banner{text-align:center;padding:22px 14px;border-radius:var(--radius);margin:14px 0;border:1px solid var(--line)}
+.banner.win{background:linear-gradient(160deg,#0b3d2e,#123f3a)}.banner.lose{background:linear-gradient(160deg,#4a1020,#3a1530)}
+.banner .big{font-size:1.9rem;font-weight:800;margin:8px 0}
+.center{text-align:center}.muted{color:var(--mut)}.err{color:var(--coral);font-weight:700;text-align:center;min-height:1.4em}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0}
+.ans{display:flex;justify-content:space-between;gap:14px;padding:12px 4px;border-top:1px solid var(--line)}
+.ans:first-child{border-top:none}.ans .a{font-weight:800;text-align:right}
+.clue{display:flex;justify-content:space-between;padding:10px 4px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="copyright">© SPEUAK</div>
+<main id="app"></main>
+<section id="dock"></section>
+<footer class="copyright">© SPEUAK</footer>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+"use strict";
+var app=document.getElementById("app");
+var socket=io();
+var S=null, myMode="mot", twoImp=false, myDiff=1, errorMsg="";
+var RULES={
+mot:["L’hôte crée la partie et partage le code (ou le lien WhatsApp). Chacun rejoint depuis son téléphone, où qu’il soit.","Quand vous êtes au moins 3, l’hôte choisit « Mot secret » et lance la manche.","Chaque téléphone affiche en secret le même mot… sauf celui de l’imposteur, qui ne voit que la catégorie.","À tour de rôle, chacun écrit UN mot-indice : assez précis pour prouver qu’il connaît le mot, assez vague pour ne pas le donner à l’imposteur.","Quand tous les indices sont affichés, discutez dans le chat (ou au micro), puis votez en secret pour l’imposteur.","Si l’imposteur est démasqué, il peut deviner le mot pour gagner 2 points bonus. Les scores s’additionnent de manche en manche."],
+dessin:["L’hôte crée la partie, partage le code, chacun rejoint depuis son téléphone.","L’hôte choisit « Dessin » et lance la manche (3 joueurs minimum).","Tout le monde voit le sujet à dessiner… sauf l’imposteur, qui ne voit que la catégorie.","À tour de rôle, chacun ajoute UN seul trait au dessin commun, en direct sur tous les téléphones. Deux tours de table.","Ensuite, votez en secret : qui dessinait sans connaître le sujet ?","Imposteur démasqué = il peut deviner le sujet pour 2 points bonus."],
+menteur:["L’hôte crée la partie, partage le code, chacun rejoint depuis son téléphone.","L’hôte choisit « Qui a menti ? » et lance la manche (3 joueurs minimum).","Chacun reçoit une question et répond en secret. Attention : le menteur a reçu une question différente, sans le savoir !","Toutes les réponses s’affichent, mélangées. Discutez dans le chat (ou au micro) : quelle réponse ne colle pas à la question des autres ?","Votez en secret pour le menteur. Les scores s’additionnent de manche en manche."]};
+function rulesHtml(m){return '<details class="rules"><summary>📖 Comment ça marche ? (pas à pas)</summary><ol>'+RULES[m].map(function(r){return "<li>"+r+"</li>";}).join("")+"</ol></details>";}
+var MODES={mot:{t:"Mot secret",ico:"🤫",cls:"primary",d:"Tous connaissent le mot… sauf l'imposteur. Un indice chacun, puis vote !"},
+dessin:{t:"Dessin",ico:"🎨",cls:"primary teal",d:"Un dessin collectif en direct, un trait chacun. L'imposteur ne sait pas quoi dessiner !"},
+menteur:{t:"Qui a menti ?",ico:"🕵️",cls:"primary coral",d:"Tous répondent à la même question… sauf le menteur, qui en a une autre."}};
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function dot(p){return '<span class="dot" style="background:'+p.color+'"></span>';}
+function me(){return S.players.find(function(p){return p.id===S.me;});}
+function isHost(){return S && S.me===S.hostId;}
+function pname(id){var p=S.players.find(function(x){return x.id===id;});return p?p.name:"?";}
+function render(h){app.innerHTML='<div class="screen">'+h+'</div>';}
+function err(){return '<p class="err">'+esc(errorMsg)+'</p>';}
+
+function home(){
+  var code=(new URLSearchParams(location.search).get("code")||"").toUpperCase();
+  document.getElementById("dock").style.display="none";
+  render('<div class="hero"><div class="eyebrow">Bienvenue dans la</div><h1>Salle de <span class="grad">jeux</span></h1>'+
+  '<p>Chacun sur son téléphone, où qu’il soit. Choisis un jeu, crée une partie, partage le code.</p></div>'+
+  '<div class="game"><div class="eyebrow">Démasquez l’intrus</div><h2>Le jeu de l’<span class="grad">imposteur</span></h2>'+
+  '<p>Tout le monde reçoit le même mot — sauf un. Indices écrits, dessin en direct ou questions piégées, chat et micro intégrés.</p>'+
+  '<span class="tag">3 à 12 joueurs</span><span class="cta">Jouer ↓</span></div>'+
+  '<div class="card"><h2>1. Ton prénom</h2><input id="name" maxlength="20" placeholder="Ex. Xavier" value="'+esc(localStorage.getItem("impName")||"")+'">'+
+  '<h2 style="margin-top:14px">2. Crée une partie…</h2><button class="primary" onclick="createGame()">Créer une partie</button>'+
+  '<h2 style="margin-top:18px">…ou rejoins celle d’un ami</h2><input id="code" maxlength="5" placeholder="CODE" value="'+esc(code)+'" style="text-transform:uppercase;letter-spacing:.3em">'+
+  '<button class="primary teal" onclick="joinGame()">Rejoindre avec ce code</button></div>'+err()+
+  rulesHtml("mot")+
+  '<div class="game soon"><div class="eyebrow">À venir</div><h2>Le quizz</h2><p>Un quizz à plusieurs, en ligne. Le prochain jeu de la salle.</p><span class="tag">Bientôt</span></div>');
+}
+function getName(){var n=document.getElementById("name").value.trim();localStorage.setItem("impName",n);return n;}
+function createGame(){errorMsg="";socket.emit("create",{name:getName()},function(r){
+  if(r.error){errorMsg=r.error;home();return;}
+  localStorage.setItem("impSession",JSON.stringify({code:r.code,playerId:r.playerId}));});}
+function joinGame(){errorMsg="";var code=document.getElementById("code").value.trim().toUpperCase();
+  var saved=JSON.parse(localStorage.getItem("impSession")||"null");
+  socket.emit("join",{code:code,name:getName(),playerId:(saved&&saved.code===code)?saved.playerId:null},function(r){
+    if(r.error){errorMsg=r.error;home();return;}
+    localStorage.setItem("impSession",JSON.stringify({code:r.code,playerId:r.playerId}));});}
+
+function lobby(){
+  var link=location.origin+"/?code="+S.code;
+  var wa="https://wa.me/?text="+encodeURIComponent("🎭 Rejoins ma partie de L'Imposteur ! Code : "+S.code+" — "+link);
+  var h='<div class="hero"><span class="mask">🎭</span><h1>Partie <span class="grad">'+S.code+'</span></h1>'+
+  '<p>Partage ce code ou le lien, chacun rejoint depuis son téléphone.</p></div>'+
+  '<div class="card center"><div class="code">'+S.code+'</div>'+
+  '<button class="primary wa" onclick="window.open(\''+wa+'\',\'_blank\')">Partager sur WhatsApp</button>'+
+  '<button class="ghost small" style="margin-top:10px" onclick="navigator.clipboard&&navigator.clipboard.writeText(\''+link+'\');this.textContent=\'Lien copié ✓\'">Copier le lien</button></div>'+
+  '<div class="card"><h2>Joueurs ('+S.players.length+'/12)</h2><div>'+
+  S.players.map(function(p){return '<span class="chip'+(p.connected?"":" off")+'">'+dot(p)+" "+esc(p.name)+(p.id===S.hostId?" 👑":"")+(p.id===S.me?" (toi)":"")+'</span>';}).join("")+
+  '</div>'+scoreTable(null)+'</div>';
+  if(isHost()){
+    h+='<div class="card"><h2>Mode de jeu</h2>'+Object.keys(MODES).map(function(m){
+      return '<button class="mode'+(myMode===m?" sel":"")+'" onclick="myMode=\''+m+'\';lobby()"><span class="ico">'+MODES[m].ico+'</span><span><b>'+MODES[m].t+'</b><span>'+MODES[m].d+'</span></span></button>';}).join("")+
+    '<h2 style="margin-top:16px">Niveau de difficulté (mot secret)</h2><div class="diff">'+
+    [[1,"1 · Courant"],[2,"2 · + Concepts"],[3,"3 · Tout"]].map(function(d){
+      return '<button class="'+(myDiff===d[0]?"sel":"")+'" onclick="myDiff='+d[0]+';lobby()">'+d[1]+'</button>';}).join("")+'</div>'+
+    '<div class="row"><span><b>2 imposteurs</b><br><span class="muted">À partir de 8 joueurs</span></span>'+
+    '<button class="small" onclick="twoImp=!twoImp;lobby()">'+(twoImp?"Oui ✓":"Non")+'</button></div>'+
+    '<button class="primary" '+(S.players.length<3?"disabled":"")+' onclick="startGame()">Lancer la manche '+(S.round+1)+'</button>'+
+    (S.players.length<3?'<p class="center muted">Il faut au moins 3 joueurs.</p>':"")+'</div>';
+  } else h+='<p class="center muted">En attente de l’hôte…</p>';
+  render(h+rulesHtml(myMode)+err());
+}
+function startGame(){socket.emit("start",{mode:myMode,twoImp:twoImp,difficulty:myDiff},function(r){if(r&&r.error){errorMsg=r.error;lobby();}});}
+function scoreTable(deltas){
+  var order=S.players.slice().sort(function(a,b){return b.score-a.score;});
+  if(!order.some(function(p){return p.score>0;})&&!deltas)return "";
+  return '<h2 style="margin-top:16px">🏆 Scores</h2><table>'+order.map(function(p,i){
+    return '<tr><td>'+(i===0&&p.score>0?"👑 ":"")+dot(p)+' <b>'+esc(p.name)+'</b></td>'+
+    (deltas?'<td class="num delta">'+(deltas[p.id]>0?"+"+deltas[p.id]:"—")+'</td>':"")+
+    '<td class="num"><b>'+p.score+' pt'+(p.score>1?"s":"")+'</b></td></tr>';}).join("")+'</table>';
+}
+function secretCard(){
+  if(S.mode==="menteur")return '<div class="card secret"><div class="cat">Ta question</div><div class="word" style="font-size:1.7rem">'+esc(S.question)+'</div><p>Réponds honnêtement… ou presque.</p></div>';
+  if(S.isImpostor)return '<div class="card secret"><span class="imp">🎭 Tu es l’imposteur !</span><p>Catégorie :</p><div class="word">'+esc(S.category)+'</div><p>Fais semblant de connaître le mot. Ne te trahis pas !</p></div>';
+  return '<div class="card secret"><div class="cat">'+esc(S.category)+'</div><div class="word">'+esc(S.word)+'</div><p>Donne des indices sans dire le mot !</p></div>';
+}
+function hostBar(label){
+  return isHost()?'<button class="ghost small" style="margin-top:14px" onclick="socket.emit(\'forceNext\',function(){})">'+label+'</button>':"";
+}
+function clueScreen(){
+  var myTurn=S.turnId===S.me;
+  var h='<h2>🤫 Mot secret — les indices</h2>'+secretCard()+'<div class="card"><h2>Indices donnés</h2>'+
+    (S.clues.length?S.clues.map(function(c){return '<div class="clue"><span>'+esc(c.name)+'</span><b>'+esc(c.text)+'</b></div>';}).join(""):'<p class="muted">Aucun pour le moment.</p>')+'</div>';
+  if(myTurn)h+='<div class="card"><h2>À toi ! Un mot-indice :</h2><input id="clue" maxlength="40" placeholder="Ton indice…">'+
+    '<button class="primary" onclick="sendClue()">Envoyer mon indice</button></div>';
+  else h+='<p class="center">Au tour de <b>'+esc(pname(S.turnId))+'</b>… ('+(S.turnIndex+1)+'/'+S.turnTotal+')</p>';
+  render(h+rulesHtml('mot')+err()+hostBar("⏭ Passer ce tour (hôte)"));
+}
+function sendClue(){var t=document.getElementById("clue").value;socket.emit("clue",{text:t},function(r){if(r&&r.error){errorMsg=r.error;clueScreen();}});}
+function answerScreen(){
+  var done=S.answeredCount, total=S.playerCount;
+  var h='<h2>🕵️ Qui a menti ?</h2>'+secretCard();
+  if(!S.myAnswered)
+    h+='<div class="card"><input id="ans" maxlength="80" placeholder="Ta réponse…"><button class="primary coral" onclick="sendAnswer()">Envoyer en secret</button></div>';
+  else h+='<p class="center">Réponse envoyée ✓<br>En attente des autres… '+done+'/'+total+'</p>';
+  render(h+err()+hostBar("⏭ Clore les réponses (hôte)"));
+}
+function sendAnswer(){var t=document.getElementById("ans").value;socket.emit("answer",{text:t},function(r){
+  if(r&&r.error){errorMsg=r.error;answerScreen();}else{answerScreen();}});}
+var canvas,ctx,drawing=false,last=null,drawnThisTurn=false;
+function drawScreen(){
+  var myTurn=S.turnId===S.me;
+  var h='<h2>🎨 Dessin collectif</h2>'+secretCard()+
+  '<p class="center">'+(myTurn?'<b>À toi de dessiner UN trait !</b>':'Au tour de <b>'+esc(pname(S.turnId))+'</b>…')+
+  ' ('+(S.turnIndex+1)+'/'+S.turnTotal+')</p>'+
+  '<canvas class="draw" id="cv" width="600" height="600"></canvas>';
+  if(myTurn)h+='<button class="primary teal" style="margin-top:14px" onclick="endStroke()">Trait terminé ✓</button>';
+  render(h+err()+hostBar("⏭ Passer ce tour (hôte)"));
+  canvas=document.getElementById("cv");ctx=canvas.getContext("2d");
+  ctx.lineCap="round";ctx.lineJoin="round";ctx.lineWidth=7;
+  (S.strokes||[]).forEach(function(sg){drawSeg(sg);});
+  drawnThisTurn=false;
+  if(myTurn){
+    var pos=function(e){var r=canvas.getBoundingClientRect();var t=e.touches?e.touches[0]:e;
+      return {x:(t.clientX-r.left)/r.width,y:(t.clientY-r.top)/r.height};};
+    canvas.addEventListener("pointerdown",function(e){if(drawnThisTurn)return;drawing=true;last=pos(e);canvas.setPointerCapture(e.pointerId);});
+    canvas.addEventListener("pointermove",function(e){if(!drawing)return;var p=pos(e);
+      var seg={x1:last.x,y1:last.y,x2:p.x,y2:p.y,color:me().color};drawSeg(seg);socket.emit("segment",seg);last=p;});
+    var stop=function(){if(drawing){drawing=false;drawnThisTurn=true;}};
+    canvas.addEventListener("pointerup",stop);canvas.addEventListener("pointercancel",stop);
+  }
+}
+function drawSeg(sg){if(!ctx)return;ctx.strokeStyle=sg.color;ctx.beginPath();
+  ctx.moveTo(sg.x1*600,sg.y1*600);ctx.lineTo(sg.x2*600,sg.y2*600);ctx.stroke();}
+function endStroke(){socket.emit("endStroke",function(r){if(r&&r.error){errorMsg=r.error;drawScreen();}});}
+socket.on("segment",function(sg){if(S&&S.phase==="draw")drawSeg(sg);});
+function voteScreen(){
+  var h='<h2>🗳️ Vote secret</h2>'+secretCard();
+  if(S.mode==="menteur"&&S.answers)h+='<div class="card"><h2>Les réponses</h2>'+S.answers.map(function(a){
+    return '<div class="ans"><span>'+esc(a.name)+'</span><span class="a">'+esc(a.text)+'</span></div>';}).join("")+'</div>';
+  if(S.mode==="mot"&&S.clues.length)h+='<div class="card"><h2>Les indices</h2>'+S.clues.map(function(c){
+    return '<div class="clue"><span>'+esc(c.name)+'</span><b>'+esc(c.text)+'</b></div>';}).join("")+'</div>';
+  if(S.mode==="dessin")h+='<canvas class="draw" id="cv" width="600" height="600"></canvas>';
+  h+='<div class="card"><h2>Qui est '+(S.mode==="menteur"?"le menteur":"l’imposteur")+' ?</h2><div class="grid">'+
+    S.players.filter(function(p){return p.id!==S.me;}).map(function(p){
+      return '<button class="choice'+(S.myVote===p.id?" sel":"")+'" onclick="vote(\''+p.id+'\')">'+dot(p)+" "+esc(p.name)+'</button>';}).join("")+
+    '</div><p class="center muted">Votes : '+S.votedCount+'/'+S.playerCount+(S.myVote?" · ton vote est enregistré ✓ (tu peux le changer)":"")+'</p></div>';
+  render(h+err()+hostBar("⏭ Clore le vote (hôte)"));
+  if(S.mode==="dessin"){canvas=document.getElementById("cv");ctx=canvas.getContext("2d");
+    ctx.lineCap="round";ctx.lineWidth=7;(S.strokes||[]).forEach(drawSeg);}
+}
+function vote(id){socket.emit("vote",{targetId:id},function(r){if(r&&r.error){errorMsg=r.error;voteScreen();}});}
+function guessScreen(){
+  var h='<h2>🎭 Démasqué !</h2><div class="banner lose"><div class="big">'+S.caught.map(pname).join(", ")+'</div><p>était l’imposteur… mais il peut encore deviner le mot pour +2 points !</p></div>';
+  if(S.canGuess)h+='<div class="card"><h2>Quel était le mot ?</h2><input id="guess" maxlength="60" placeholder="Ta devinette…">'+
+    '<button class="primary coral" onclick="sendGuess()">Deviner</button></div>';
+  else h+='<p class="center muted">En attente de sa devinette…</p>';
+  render(h+err()+hostBar("⏭ Passer (hôte)"));
+}
+function sendGuess(){socket.emit("guess",{text:document.getElementById("guess").value},function(){});}
+function revealScreen(){
+  var r=S.result, caught=r.caught.length>0;
+  var h='<div class="banner '+(caught?"win":"lose")+'"><div style="font-size:56px">'+(caught?"🎉":"🎭")+'</div>'+
+  '<div class="big">'+(caught?"Imposteur démasqué !":"L’imposteur s’en sort !")+'</div>'+
+  '<p>'+(S.mode==="menteur"?"Le menteur était":"L’imposteur était")+' : <b>'+r.impostors.map(pname).join(", ")+'</b></p>';
+  if(S.mode==="menteur")h+='<p>Question de tous : « '+esc(r.pair[0])+' »<br>Question du menteur : « '+esc(r.pair[1])+' »</p>';
+  else h+='<p>Le mot était : <b>'+esc(r.word)+'</b> ('+esc(r.category)+')</p>';
+  Object.keys(r.guesses||{}).forEach(function(id){h+='<p>Devinette de '+esc(pname(id))+' : « '+esc(r.guesses[id])+' »</p>';});
+  h+='</div><div class="card"><h2>Votes</h2>'+S.players.map(function(p){
+      return '<div class="clue"><span>'+dot(p)+" "+esc(p.name)+(r.impostors.includes(p.id)?" 🎭":"")+'</span><b>'+(r.tally[p.id]||0)+' voix</b></div>';}).join("")+
+    scoreTable(r.deltas)+'</div>';
+  if(isHost())h+='<button class="primary" onclick="socket.emit(\'backToLobby\',function(){})">Nouvelle manche</button>';
+  else h+='<p class="center muted">L’hôte peut lancer une nouvelle manche.</p>';
+  render(h);
+}
+socket.on("state",function(st){S=st;errorMsg="";renderDock();syncVoicePeers();
+  if(st.phase==="lobby")lobby();
+  else if(st.phase==="clue")clueScreen();
+  else if(st.phase==="answer")answerScreen();
+  else if(st.phase==="draw")drawScreen();
+  else if(st.phase==="vote")voteScreen();
+  else if(st.phase==="guess")guessScreen();
+  else if(st.phase==="reveal")revealScreen();
+});
+socket.on("connect",function(){
+  var saved=JSON.parse(localStorage.getItem("impSession")||"null");
+  var code=(new URLSearchParams(location.search).get("code")||"").toUpperCase();
+  if(saved&&(!code||code===saved.code)){
+    socket.emit("join",{code:saved.code,name:localStorage.getItem("impName")||"",playerId:saved.playerId},function(r){
+      if(r.error){localStorage.removeItem("impSession");home();}});
+  } else home();
+});
+/* ===== Chat + vocal (panneau sous le jeu, toujours visible en partie) ===== */
+var chatMsgs=[], dockBuilt=false;
+function fmtTime(at){var d=new Date(at);return d.getHours()+"h"+String(d.getMinutes()).padStart(2,"0");}
+function renderDock(){
+  var dock=document.getElementById("dock");
+  if(!S){dock.style.display="none";return;}
+  dock.style.display="block";
+  if(S.chat)chatMsgs=S.chat;
+  if(!dockBuilt){
+    dock.innerHTML='<div class="card"><h2>🎙️ Vocal</h2><div id="voicebox"></div></div>'+
+    '<div class="card"><h2>💬 Chat de la partie</h2><div id="chatlog"></div>'+
+    '<div class="chatrow"><input id="chatin" maxlength="300" placeholder="Écris un message…" '+
+    'onkeydown="if(event.key===\'Enter\')sendChat()"><button class="small" onclick="sendChat()">Envoyer</button></div></div>';
+    dockBuilt=true;
+  }
+  renderChat(); renderVoice();
+}
+function renderChat(){
+  var log=document.getElementById("chatlog"); if(!log)return;
+  log.innerHTML=chatMsgs.length?chatMsgs.map(function(m){
+    return '<div class="msg"><span class="who" style="color:'+esc(m.color||"#fff")+'">'+esc(m.name)+'</span>'+
+    '<span class="when">'+fmtTime(m.at)+'</span><br>'+esc(m.text)+'</div>';}).join("")
+    :'<p class="muted">Aucun message pour le moment. Dis bonjour !</p>';
+  log.scrollTop=log.scrollHeight;
+}
+function sendChat(){
+  var inp=document.getElementById("chatin"), t=inp.value.trim(); if(!t)return;
+  inp.value=""; socket.emit("chat",{text:t},function(){});
+}
+socket.on("chat",function(m){chatMsgs.push(m);renderChat();});
+
+/* WebRTC mesh : signalisation via Socket.IO, STUN public Google.
+   Sans serveur TURN, certains réseaux (4G stricte…) peuvent bloquer l'audio :
+   le jeu reste 100 % jouable au chat écrit. */
+var localStream=null, micOn=false, voiceJoined=false, peers={}, speaking={};
+function renderVoice(){
+  var box=document.getElementById("voicebox"); if(!box||!S)return;
+  var inVoice=S.voicePeers||[];
+  var h="";
+  if(!voiceJoined){
+    h='<p>Parlez-vous directement dans le jeu, comme un appel de groupe.</p>'+
+      '<button class="primary teal" onclick="joinVoice()">🎙️ Activer mon micro et rejoindre le vocal</button>'+
+      '<p class="muted" style="font-size:.9rem">Ton navigateur te demandera l’autorisation du micro. '+
+      'Si le son ne passe pas (certains réseaux 4G bloquent), utilisez le chat écrit ci-dessous ou un appel classique — le jeu marche aussi sans vocal.</p>';
+  } else {
+    h='<div>'+inVoice.map(function(id){
+        var p=S.players.find(function(x){return x.id===id;});
+        return '<span class="vpeer'+(speaking[id]?" speaking":"")+'">🎙️ '+esc(p?p.name:"?")+(id===S.me?" (toi)":"")+'</span>';}).join("")+'</div>'+
+      '<div style="display:flex;gap:8px;margin-top:10px">'+
+      '<button class="small" style="flex:1" onclick="toggleMic()">'+(micOn?"🔇 Couper mon micro":"🎙️ Réactiver mon micro")+'</button>'+
+      '<button class="small" style="flex:1" onclick="leaveVoice()">Quitter le vocal</button></div>'+
+      '<p class="muted" style="font-size:.9rem">Le contour vert montre qui parle. Si tu n’entends personne, '+
+      'c’est peut-être ton réseau : le chat écrit reste là.</p>';
+  }
+  box.innerHTML=h;
+}
+function joinVoice(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    alert("Micro non disponible sur ce navigateur. Le chat écrit fonctionne !");return;}
+  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})
+  .then(function(stream){
+    localStream=stream; micOn=true; voiceJoined=true;
+    watchSpeaking(S.me,stream);
+    socket.emit("voice-join",function(r){
+      if(r&&r.peers)r.peers.forEach(function(id){makePeer(id,true);});
+      renderVoice();
+    });
+  }).catch(function(){
+    alert("Micro refusé ou introuvable. Pas grave : le chat écrit fonctionne, et tu peux réessayer quand tu veux.");
+  });
+}
+function leaveVoice(){
+  voiceJoined=false; micOn=false;
+  Object.keys(peers).forEach(closePeer);
+  if(localStream){localStream.getTracks().forEach(function(t){t.stop();});localStream=null;}
+  socket.emit("voice-leave"); renderVoice();
+}
+function toggleMic(){
+  if(!localStream)return; micOn=!micOn;
+  localStream.getAudioTracks().forEach(function(t){t.enabled=micOn;});
+  if(!micOn)speaking[S.me]=false;
+  renderVoice();
+}
+function makePeer(id,initiator){
+  if(peers[id]||!localStream)return peers[id];
+  var pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}]});
+  peers[id]=pc;
+  localStream.getTracks().forEach(function(t){pc.addTrack(t,localStream);});
+  pc.onicecandidate=function(e){if(e.candidate)socket.emit("rtc-signal",{to:id,data:{candidate:e.candidate}});};
+  pc.ontrack=function(e){
+    var a=document.getElementById("audio-"+id);
+    if(!a){a=document.createElement("audio");a.id="audio-"+id;a.autoplay=true;a.playsInline=true;document.body.appendChild(a);}
+    a.srcObject=e.streams[0]; a.play&&a.play().catch(function(){});
+    watchSpeaking(id,e.streams[0]);
+  };
+  pc.onconnectionstatechange=function(){
+    if(["failed","closed","disconnected"].indexOf(pc.connectionState)>=0)closePeer(id);
+  };
+  if(initiator){
+    pc.createOffer().then(function(o){return pc.setLocalDescription(o);})
+    .then(function(){socket.emit("rtc-signal",{to:id,data:{sdp:pc.localDescription}});})
+    .catch(function(){});
+  }
+  return pc;
+}
+function closePeer(id){
+  if(peers[id]){try{peers[id].close();}catch(e){} delete peers[id];}
+  var a=document.getElementById("audio-"+id); if(a)a.remove();
+  delete speaking[id];
+}
+socket.on("voice-peer-joined",function(d){ if(voiceJoined)makePeer(d.playerId,false); renderVoice(); });
+socket.on("voice-peer-left",function(d){ closePeer(d.playerId); renderVoice(); });
+socket.on("rtc-signal",function(d){
+  if(!voiceJoined)return;
+  var pc=makePeer(d.from,false); if(!pc)return;
+  var data=d.data||{};
+  if(data.sdp){
+    pc.setRemoteDescription(new RTCSessionDescription(data.sdp)).then(function(){
+      if(data.sdp.type==="offer")
+        return pc.createAnswer().then(function(a){return pc.setLocalDescription(a);})
+        .then(function(){socket.emit("rtc-signal",{to:d.from,data:{sdp:pc.localDescription}});});
+    }).catch(function(){});
+  } else if(data.candidate){
+    pc.addIceCandidate(new RTCIceCandidate(data.candidate)).catch(function(){});
+  }
+});
+function syncVoicePeers(){
+  if(!voiceJoined||!S)return;
+  (S.voicePeers||[]).forEach(function(id){ if(id!==S.me&&!peers[id])makePeer(id,true); });
+  Object.keys(peers).forEach(function(id){ if((S.voicePeers||[]).indexOf(id)<0)closePeer(id); });
+}
+var audioCtx=null;
+function watchSpeaking(id,stream){
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    var src=audioCtx.createMediaStreamSource(stream);
+    var an=audioCtx.createAnalyser(); an.fftSize=512; src.connect(an);
+    var buf=new Uint8Array(an.frequencyBinCount);
+    (function loop(){
+      if(id!==S.me&&!peers[id])return;
+      if(id===S.me&&!voiceJoined)return;
+      an.getByteTimeDomainData(buf);
+      var sum=0; for(var i=0;i<buf.length;i++){var v=(buf[i]-128)/128;sum+=v*v;}
+      var rms=Math.sqrt(sum/buf.length);
+      var now=rms>0.04&&(id!==S.me||micOn);
+      if(!!speaking[id]!==now){speaking[id]=now;renderVoice();}
+      setTimeout(loop,180);
+    })();
+  }catch(e){/* voyant optionnel */}
+}
+
+home();
+</script>
+</body>
+</html>
