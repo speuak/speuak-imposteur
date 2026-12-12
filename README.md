@@ -10,7 +10,9 @@ Trois modes, jouables entièrement à distance, sans se parler de vive voix :
   Imposteur démasqué → il peut deviner le mot pour +2 points.
   Trois niveaux de difficulté : 1 Courant, 2 + Concepts, 3 Tout.
 - **Dessin** : dessin collectif en direct, un trait par joueur, deux tours,
-  dessin visible pendant le vote.
+  dessin visible pendant le vote. Trait involontaire (en faisant défiler
+  l'écran…) ? Bouton « 🧽 Effacer mon trait » pendant son tour, avant de
+  valider « Trait terminé » : l'effacement est diffusé à tous en direct.
 - **Qui a menti ?** : tous répondent à la même question, sauf le menteur qui
   en reçoit une autre sans le savoir. Réponses affichées mélangées, puis vote.
 

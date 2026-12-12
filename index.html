@@ -62,7 +62,7 @@ input:focus{border-color:var(--vio)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
 .choice{display:flex;align-items:center;gap:10px;text-align:left;min-height:60px}
 .choice.sel{border-color:var(--gold);background:#3d2f10;color:var(--gold)}
-canvas.draw{width:100%;aspect-ratio:1/1;background:#fdfbf5;border-radius:18px;border:3px solid var(--line);touch-action:none;display:block}
+canvas.draw{width:100%;aspect-ratio:1/1;background:#fdfbf5;border-radius:18px;border:3px solid var(--line);touch-action:none;display:block;user-select:none;-webkit-user-select:none;overscroll-behavior:contain}
 table{width:100%;border-collapse:collapse}td{padding:10px 6px;border-top:1px solid var(--line)}tr:first-child td{border-top:none}
 td.num{text-align:right}.delta{color:var(--green);font-weight:800}
 .banner{text-align:center;padding:22px 14px;border-radius:var(--radius);margin:14px 0;border:1px solid var(--line)}
@@ -88,7 +88,7 @@ var socket=io();
 var S=null, myMode="mot", twoImp=false, myDiff=1, errorMsg="";
 var RULES={
 mot:["L’hôte crée la partie et partage le code (ou le lien WhatsApp). Chacun rejoint depuis son téléphone, où qu’il soit.","Quand vous êtes au moins 3, l’hôte choisit « Mot secret » et lance la manche.","Chaque téléphone affiche en secret le même mot… sauf celui de l’imposteur, qui ne voit que la catégorie.","À tour de rôle, chacun écrit UN mot-indice : assez précis pour prouver qu’il connaît le mot, assez vague pour ne pas le donner à l’imposteur.","Quand tous les indices sont affichés, discutez dans le chat (ou au micro), puis votez en secret pour l’imposteur.","Si l’imposteur est démasqué, il peut deviner le mot pour gagner 2 points bonus. Les scores s’additionnent de manche en manche."],
-dessin:["L’hôte crée la partie, partage le code, chacun rejoint depuis son téléphone.","L’hôte choisit « Dessin » et lance la manche (3 joueurs minimum).","Tout le monde voit le sujet à dessiner… sauf l’imposteur, qui ne voit que la catégorie.","À tour de rôle, chacun ajoute UN seul trait au dessin commun, en direct sur tous les téléphones. Deux tours de table.","Ensuite, votez en secret : qui dessinait sans connaître le sujet ?","Imposteur démasqué = il peut deviner le sujet pour 2 points bonus."],
+dessin:["L’hôte crée la partie, partage le code, chacun rejoint depuis son téléphone.","L’hôte choisit « Dessin » et lance la manche (3 joueurs minimum).","Tout le monde voit le sujet à dessiner… sauf l’imposteur, qui ne voit que la catégorie.","À tour de rôle, chacun ajoute UN seul trait au dessin commun, en direct sur tous les téléphones. Deux tours de table. Trait raté ou involontaire ? Le bouton « Effacer mon trait » l’enlève tant que tu n’as pas cliqué « Trait terminé ».","Ensuite, votez en secret : qui dessinait sans connaître le sujet ?","Imposteur démasqué = il peut deviner le sujet pour 2 points bonus."],
 menteur:["L’hôte crée la partie, partage le code, chacun rejoint depuis son téléphone.","L’hôte choisit « Qui a menti ? » et lance la manche (3 joueurs minimum).","Chacun reçoit une question et répond en secret. Attention : le menteur a reçu une question différente, sans le savoir !","Toutes les réponses s’affichent, mélangées. Discutez dans le chat (ou au micro) : quelle réponse ne colle pas à la question des autres ?","Votez en secret pour le menteur. Les scores s’additionnent de manche en manche."]};
 function rulesHtml(m){return '<details class="rules"><summary>📖 Comment ça marche ? (pas à pas)</summary><ol>'+RULES[m].map(function(r){return "<li>"+r+"</li>";}).join("")+"</ol></details>";}
 var MODES={mot:{t:"Mot secret",ico:"🤫",cls:"primary",d:"Tous connaissent le mot… sauf l'imposteur. Un indice chacun, puis vote !"},
@@ -195,7 +195,10 @@ function drawScreen(){
   '<p class="center">'+(myTurn?'<b>À toi de dessiner UN trait !</b>':'Au tour de <b>'+esc(pname(S.turnId))+'</b>…')+
   ' ('+(S.turnIndex+1)+'/'+S.turnTotal+')</p>'+
   '<canvas class="draw" id="cv" width="600" height="600"></canvas>';
-  if(myTurn)h+='<button class="primary teal" style="margin-top:14px" onclick="endStroke()">Trait terminé ✓</button>';
+  if(myTurn)h+='<div style="display:flex;gap:8px;margin-top:14px">'+
+    '<button class="ghost" style="flex:1" onclick="eraseStroke()">🧽 Effacer mon trait</button>'+
+    '<button class="primary teal" style="flex:1" onclick="endStroke()">Trait terminé ✓</button></div>'+
+    '<p class="center muted">Trait involontaire ? Efface-le et recommence, tant que tu n’as pas validé.</p>';
   render(h+err()+hostBar("⏭ Passer ce tour (hôte)"));
   canvas=document.getElementById("cv");ctx=canvas.getContext("2d");
   ctx.lineCap="round";ctx.lineJoin="round";ctx.lineWidth=7;
@@ -204,8 +207,8 @@ function drawScreen(){
   if(myTurn){
     var pos=function(e){var r=canvas.getBoundingClientRect();var t=e.touches?e.touches[0]:e;
       return {x:(t.clientX-r.left)/r.width,y:(t.clientY-r.top)/r.height};};
-    canvas.addEventListener("pointerdown",function(e){if(drawnThisTurn)return;drawing=true;last=pos(e);canvas.setPointerCapture(e.pointerId);});
-    canvas.addEventListener("pointermove",function(e){if(!drawing)return;var p=pos(e);
+    canvas.addEventListener("pointerdown",function(e){e.preventDefault();if(drawnThisTurn)return;drawing=true;last=pos(e);canvas.setPointerCapture(e.pointerId);});
+    canvas.addEventListener("pointermove",function(e){e.preventDefault();if(!drawing)return;var p=pos(e);
       var seg={x1:last.x,y1:last.y,x2:p.x,y2:p.y,color:me().color};drawSeg(seg);socket.emit("segment",seg);last=p;});
     var stop=function(){if(drawing){drawing=false;drawnThisTurn=true;}};
     canvas.addEventListener("pointerup",stop);canvas.addEventListener("pointercancel",stop);
@@ -214,6 +217,7 @@ function drawScreen(){
 function drawSeg(sg){if(!ctx)return;ctx.strokeStyle=sg.color;ctx.beginPath();
   ctx.moveTo(sg.x1*600,sg.y1*600);ctx.lineTo(sg.x2*600,sg.y2*600);ctx.stroke();}
 function endStroke(){socket.emit("endStroke",function(r){if(r&&r.error){errorMsg=r.error;drawScreen();}});}
+function eraseStroke(){socket.emit("eraseStroke",function(r){if(r&&r.error){errorMsg=r.error;drawScreen();}});}
 socket.on("segment",function(sg){if(S&&S.phase==="draw")drawSeg(sg);});
 function voteScreen(){
   var h='<h2>🗳️ Vote secret</h2>'+secretCard();

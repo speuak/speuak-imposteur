@@ -10,7 +10,7 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 app.get("/", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
-app.get("/health", (req, res) => res.json({ ok: true, version: "1.1.0", rooms: rooms.size }));
+app.get("/health", (req, res) => res.json({ ok: true, version: "1.1.1", rooms: rooms.size }));
 app.get("/jeu/imposteur", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
 
 const COLORS = ["#f87171","#fb923c","#fbbf24","#a3e635","#34d399","#2dd4bf","#38bdf8","#818cf8","#c084fc","#f472b6","#e879f9","#94a3b8"];
@@ -95,7 +95,7 @@ function startRound(room, mode, twoImp, difficulty){
   const nImp = (twoImp && ids.length >= 8) ? 2 : 1;
   const impostors = shuffle(ids).slice(0, nImp);
   const secret = { impostors, clues:[], answers:new Map(), votes:new Map(), strokes:[],
-    order:[], turn:0, guesses:new Map(), caught:[], guessBy:[], result:null, shuffledAnswers:[] };
+    order:[], turn:0, turnStrokeStart:0, guesses:new Map(), caught:[], guessBy:[], result:null, shuffledAnswers:[] };
   if (mode === "mot" || mode === "dessin") {
     const bank = mode === "mot" ? WORDS : DRAW;
     let pool = [];
@@ -233,8 +233,16 @@ io.on("connection", (socket) => {
   socket.on("endStroke", (data, cb) => { if (typeof data === "function") cb = data;
     const s = room && room.secret;
     if (!s || room.phase !== "draw" || s.order[s.turn] !== player.id) return fail(cb, "Pas ton tour.");
-    s.turn++;
+    s.turn++; s.turnStrokeStart = s.strokes.length;
     if (s.turn >= s.order.length) room.phase = "vote";
+    broadcast(room); cb && cb({ ok:true });
+  });
+  // Effacer le trait en cours (avant validation) : on retire les segments
+  // du tour courant et on rediffuse l'état, tous les téléphones redessinent.
+  socket.on("eraseStroke", (data, cb) => { if (typeof data === "function") cb = data;
+    const s = room && room.secret;
+    if (!s || room.phase !== "draw" || s.order[s.turn] !== player.id) return fail(cb, "Pas ton tour.");
+    s.strokes.length = s.turnStrokeStart || 0;
     broadcast(room); cb && cb({ ok:true });
   });
 
@@ -260,7 +268,8 @@ io.on("connection", (socket) => {
     if (!room || player.id !== room.hostId) return fail(cb, "Seul l'hôte peut débloquer.");
     const s = room.secret; if (!s) return fail(cb, "Aucune manche.");
     if (room.phase === "clue" || room.phase === "draw") {
-      s.turn++; if (s.turn >= s.order.length) room.phase = "vote";
+      s.turn++; s.turnStrokeStart = s.strokes.length;
+      if (s.turn >= s.order.length) room.phase = "vote";
     } else if (room.phase === "answer") {
       s.shuffledAnswers = shuffle([...s.answers.entries()].map(([id,text]) =>
         ({ playerId:id, name: room.players.get(id).name, text })));
