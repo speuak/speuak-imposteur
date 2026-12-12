@@ -17,7 +17,7 @@ Trois modes, jouables entièrement à distance, sans se parler de vive voix :
   en reçoit une autre sans le savoir. Réponses affichées mélangées, puis vote.
 
 Plus : **chat texte** intégré à la partie, **vocal** de groupe (micro, voyant
-« qui parle »), scores cumulés, reconnexion automatique, règles pas à pas
+« qui parle »), scores cumulés, règles pas à pas
 dans l'application (« 📖 Comment ça marche ? »).
 
 L'hôte crée une partie, partage le code ou le lien sur WhatsApp, et tout le
@@ -58,6 +58,15 @@ monde rejoint.
   disparaissent. On en recrée une en dix secondes.
 - **Un joueur absent bloque la manche ?** L'hôte a un bouton « ⏭ débloquer »
   pour passer un tour ou clore votes et réponses.
+- **Quitter / repartir de zéro** : bouton « 🚪 Quitter la partie » en bas de
+  l'écran (salon et manche). On revient à l'accueil, libre de créer ou
+  rejoindre une autre partie. Si on rouvre le lien du jeu sans code, l'accueil
+  propose « Reprendre la partie XXXX » ou « Nouvelle partie » — plus de
+  reconnexion forcée dans l'ancienne partie. La reprise automatique ne se fait
+  que via le lien d'invitation de sa propre partie. Si la partie a expiré
+  (serveur redémarré), l'accueil s'affiche proprement avec un message.
+  Si l'hôte quitte, le rôle passe au joueur suivant ; si l'imposteur quitte
+  en pleine manche, la manche est annulée et tout le monde revient au salon.
 
 ## Lancer en local (pour tester)
 

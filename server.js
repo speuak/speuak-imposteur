@@ -10,7 +10,7 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 app.get("/", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
-app.get("/health", (req, res) => res.json({ ok: true, version: "1.1.1", rooms: rooms.size }));
+app.get("/health", (req, res) => res.json({ ok: true, version: "1.1.2", rooms: rooms.size }));
 app.get("/jeu/imposteur", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
 
 const COLORS = ["#f87171","#fb923c","#fbbf24","#a3e635","#34d399","#2dd4bf","#38bdf8","#818cf8","#c084fc","#f472b6","#e879f9","#94a3b8"];
@@ -157,6 +157,59 @@ function finishReveal(room){
 }
 function normalize(t){return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]/g,"").trim();}
 
+
+// Départ propre d'un joueur : retrait de la partie, transfert d'hôte,
+// ajustement de la manche en cours pour ne pas bloquer les autres.
+function removePlayer(room, player){
+  if (!room.players.has(player.id)) return;
+  const wasHost = room.hostId === player.id;
+  if (room.voice.delete(player.id))
+    io.to(room.code).emit("voice-peer-left", { playerId: player.id });
+  room.players.delete(player.id);
+  const msg = { playerId:null, name:"🎭", color:"#d8a93f",
+    text: player.name + " a quitté la partie.", at: Date.now() };
+  room.chat.push(msg); io.to(room.code).emit("chat", msg);
+  if (!room.players.size) { rooms.delete(room.code); return; }
+  if (wasHost) {
+    const rest = [...room.players.values()];
+    room.hostId = (rest.find(p => p.connected) || rest[0]).id;
+  }
+  const sec = room.secret;
+  if (sec && room.phase !== "lobby") {
+    if (sec.impostors.includes(player.id) && room.phase !== "reveal") {
+      // L'imposteur part en pleine manche : on annule la manche, retour au salon.
+      room.phase = "lobby"; room.secret = null;
+      const m2 = { playerId:null, name:"🎭", color:"#d8a93f",
+        text:"Manche annulée (un joueur est parti). L'hôte peut en relancer une.", at: Date.now() };
+      room.chat.push(m2); io.to(room.code).emit("chat", m2);
+    } else {
+      sec.answers.delete(player.id); sec.votes.delete(player.id); sec.guesses.delete(player.id);
+      if (sec.order && sec.order.length) {
+        let removedBefore = 0;
+        sec.order = sec.order.filter((id, i) => {
+          if (id !== player.id) return true;
+          if (i < sec.turn) removedBefore++;
+          return false;
+        });
+        sec.turn -= removedBefore;
+        if (room.phase === "draw") sec.turnStrokeStart = sec.strokes.length;
+        if ((room.phase === "clue" || room.phase === "draw") && sec.turn >= sec.order.length)
+          room.phase = "vote";
+      }
+      if (room.phase === "answer" && sec.answers.size >= room.players.size) {
+        sec.shuffledAnswers = shuffle([...sec.answers.entries()].map(([id,text]) =>
+          ({ playerId:id, name: room.players.get(id).name, text })));
+        room.phase = "vote";
+      } else if (room.phase === "vote" && sec.votes.size >= room.players.size && sec.votes.size > 0) {
+        tallyAndScore(room);
+      } else if (room.phase === "guess" && sec.guesses.size >= sec.guessBy.filter(id=>room.players.has(id)).length) {
+        finishReveal(room);
+      }
+    }
+  }
+  broadcast(room);
+}
+
 io.on("connection", (socket) => {
   let room = null, player = null;
   const fail = (cb, msg) => cb && cb({ error: msg });
@@ -176,8 +229,10 @@ io.on("connection", (socket) => {
 
   socket.on("join", ({code, name, playerId} = {}, cb) => {
     const r = rooms.get(String(code||"").trim().toUpperCase());
-    if (!r) return fail(cb, "Partie introuvable. Vérifie le code.");
+    if (!r) return cb && cb({ error:"Cette partie n'existe plus (expirée ou serveur redémarré).", code:"ROOM_GONE" });
     let p = playerId ? r.players.get(playerId) : null;   // reconnexion
+    if (!p && playerId && r.phase !== "lobby")
+      return cb && cb({ error:"Ta place dans cette partie n'existe plus.", code:"ROOM_GONE" });
     if (!p) {
       if (r.phase !== "lobby") return fail(cb, "La manche a déjà commencé, attends la suivante.");
       if (r.players.size >= 12) return fail(cb, "Partie complète (12 joueurs max).");
@@ -310,6 +365,23 @@ io.on("connection", (socket) => {
     if (!room || !player || !room.voice.has(player.id) || !room.voice.has(to)) return;
     const target = room.players.get(to);
     if (target && target.socketId) io.to(target.socketId).emit("rtc-signal", { from: player.id, data });
+  });
+
+
+  // Quitter proprement : depuis la partie (socket attaché) ou depuis
+  // l'accueil avec l'ancienne session {code, playerId}.
+  socket.on("leave", (data, cb) => { if (typeof data === "function") { cb = data; data = {}; }
+    let r = room, p = player;
+    if ((!r || !p) && data && data.code) {
+      r = rooms.get(String(data.code).trim().toUpperCase());
+      p = r && data.playerId ? r.players.get(data.playerId) : null;
+    }
+    if (r && p) {
+      socket.leave(r.code);
+      removePlayer(r, p);
+      if (room === r) { room = null; player = null; }
+    }
+    cb && cb({ ok:true });
   });
 
   socket.on("disconnect", () => {

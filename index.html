@@ -72,6 +72,7 @@ td.num{text-align:right}.delta{color:var(--green);font-weight:800}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0}
 .ans{display:flex;justify-content:space-between;gap:14px;padding:12px 4px;border-top:1px solid var(--line)}
 .ans:first-child{border-top:none}.ans .a{font-weight:800;text-align:right}
+.quit{color:#f0a08f;border-color:#6b3a30}
 .clue{display:flex;justify-content:space-between;padding:10px 4px;border-top:1px solid var(--line)}
 </style>
 </head>
@@ -87,7 +88,7 @@ var app=document.getElementById("app");
 var socket=io();
 var S=null, myMode="mot", twoImp=false, myDiff=1, errorMsg="";
 var RULES={
-mot:["L’hôte crée la partie et partage le code (ou le lien WhatsApp). Chacun rejoint depuis son téléphone, où qu’il soit.","Quand vous êtes au moins 3, l’hôte choisit « Mot secret » et lance la manche.","Chaque téléphone affiche en secret le même mot… sauf celui de l’imposteur, qui ne voit que la catégorie.","À tour de rôle, chacun écrit UN mot-indice : assez précis pour prouver qu’il connaît le mot, assez vague pour ne pas le donner à l’imposteur.","Quand tous les indices sont affichés, discutez dans le chat (ou au micro), puis votez en secret pour l’imposteur.","Si l’imposteur est démasqué, il peut deviner le mot pour gagner 2 points bonus. Les scores s’additionnent de manche en manche."],
+mot:["L’hôte crée la partie et partage le code (ou le lien WhatsApp). Chacun rejoint depuis son téléphone, où qu’il soit.","Quand vous êtes au moins 3, l’hôte choisit « Mot secret » et lance la manche.","Chaque téléphone affiche en secret le même mot… sauf celui de l’imposteur, qui ne voit que la catégorie.","À tour de rôle, chacun écrit UN mot-indice : assez précis pour prouver qu’il connaît le mot, assez vague pour ne pas le donner à l’imposteur.","Quand tous les indices sont affichés, discutez dans le chat (ou au micro), puis votez en secret pour l’imposteur.","Si l’imposteur est démasqué, il peut deviner le mot pour gagner 2 points bonus. Les scores s’additionnent de manche en manche.","Pour partir : bouton « 🚪 Quitter la partie » (en bas de l’écran). Tu reviens à l’accueil et tu peux créer ou rejoindre une autre partie."],
 dessin:["L’hôte crée la partie, partage le code, chacun rejoint depuis son téléphone.","L’hôte choisit « Dessin » et lance la manche (3 joueurs minimum).","Tout le monde voit le sujet à dessiner… sauf l’imposteur, qui ne voit que la catégorie.","À tour de rôle, chacun ajoute UN seul trait au dessin commun, en direct sur tous les téléphones. Deux tours de table. Trait raté ou involontaire ? Le bouton « Effacer mon trait » l’enlève tant que tu n’as pas cliqué « Trait terminé ».","Ensuite, votez en secret : qui dessinait sans connaître le sujet ?","Imposteur démasqué = il peut deviner le sujet pour 2 points bonus."],
 menteur:["L’hôte crée la partie, partage le code, chacun rejoint depuis son téléphone.","L’hôte choisit « Qui a menti ? » et lance la manche (3 joueurs minimum).","Chacun reçoit une question et répond en secret. Attention : le menteur a reçu une question différente, sans le savoir !","Toutes les réponses s’affichent, mélangées. Discutez dans le chat (ou au micro) : quelle réponse ne colle pas à la question des autres ?","Votez en secret pour le menteur. Les scores s’additionnent de manche en manche."]};
 function rulesHtml(m){return '<details class="rules"><summary>📖 Comment ça marche ? (pas à pas)</summary><ol>'+RULES[m].map(function(r){return "<li>"+r+"</li>";}).join("")+"</ol></details>";}
@@ -102,10 +103,19 @@ function pname(id){var p=S.players.find(function(x){return x.id===id;});return p
 function render(h){app.innerHTML='<div class="screen">'+h+'</div>';}
 function err(){return '<p class="err">'+esc(errorMsg)+'</p>';}
 
+var homeNotice="";
+function savedSession(){try{return JSON.parse(localStorage.getItem("impSession")||"null");}catch(e){return null;}}
 function home(){
   var code=(new URLSearchParams(location.search).get("code")||"").toUpperCase();
+  var saved=savedSession();
   document.getElementById("dock").style.display="none";
-  render('<div class="hero"><div class="eyebrow">Bienvenue dans la</div><h1>Salle de <span class="grad">jeux</span></h1>'+
+  var resumeCard="";
+  if(saved&&saved.code&&code!==saved.code)
+    resumeCard='<div class="card center"><h2>Partie en cours : '+esc(saved.code)+'</h2>'+
+    '<p>Tu étais dans cette partie. Tu peux la reprendre, ou repartir de zéro.</p>'+
+    '<button class="primary" onclick="resumeGame()">↩ Reprendre la partie '+esc(saved.code)+'</button>'+
+    '<button class="ghost" style="width:100%;margin-top:10px" onclick="forgetSession()">Nouvelle partie (oublier l’ancienne)</button></div>';
+  render((homeNotice?'<p class="center" style="color:var(--gold);font-weight:700">'+esc(homeNotice)+'</p>':"")+resumeCard+'<div class="hero"><div class="eyebrow">Bienvenue dans la</div><h1>Salle de <span class="grad">jeux</span></h1>'+
   '<p>Chacun sur son téléphone, où qu’il soit. Choisis un jeu, crée une partie, partage le code.</p></div>'+
   '<div class="game"><div class="eyebrow">Démasquez l’intrus</div><h2>Le jeu de l’<span class="grad">imposteur</span></h2>'+
   '<p>Tout le monde reçoit le même mot — sauf un. Indices écrits, dessin en direct ou questions piégées, chat et micro intégrés.</p>'+
@@ -118,7 +128,9 @@ function home(){
   '<div class="game soon"><div class="eyebrow">À venir</div><h2>Le quizz</h2><p>Un quizz à plusieurs, en ligne. Le prochain jeu de la salle.</p><span class="tag">Bientôt</span></div>');
 }
 function getName(){var n=document.getElementById("name").value.trim();localStorage.setItem("impName",n);return n;}
-function createGame(){errorMsg="";socket.emit("create",{name:getName()},function(r){
+function createGame(){errorMsg="";var old=savedSession();
+  if(old)socket.emit("leave",{code:old.code,playerId:old.playerId},function(){});
+  socket.emit("create",{name:getName()},function(r){
   if(r.error){errorMsg=r.error;home();return;}
   localStorage.setItem("impSession",JSON.stringify({code:r.code,playerId:r.playerId}));});}
 function joinGame(){errorMsg="";var code=document.getElementById("code").value.trim().toUpperCase();
@@ -126,6 +138,30 @@ function joinGame(){errorMsg="";var code=document.getElementById("code").value.t
   socket.emit("join",{code:code,name:getName(),playerId:(saved&&saved.code===code)?saved.playerId:null},function(r){
     if(r.error){errorMsg=r.error;home();return;}
     localStorage.setItem("impSession",JSON.stringify({code:r.code,playerId:r.playerId}));});}
+
+function resumeGame(){
+  var saved=savedSession(); if(!saved){home();return;}
+  errorMsg="";
+  socket.emit("join",{code:saved.code,name:localStorage.getItem("impName")||"",playerId:saved.playerId},function(r){
+    if(r.error){localStorage.removeItem("impSession");
+      homeNotice="Cette partie n’existe plus (expirée ou serveur redémarré). Crée-en une nouvelle !";home();}});
+}
+function forgetSession(){
+  var saved=savedSession();
+  if(saved)socket.emit("leave",{code:saved.code,playerId:saved.playerId},function(){});
+  localStorage.removeItem("impSession");homeNotice="";home();
+}
+function quitGame(){
+  if(!confirm("Quitter cette partie ? Tu pourras en créer ou en rejoindre une autre."))return;
+  if(voiceJoined)leaveVoice();
+  socket.emit("leave",function(){});
+  localStorage.removeItem("impSession");
+  S=null;chatMsgs=[];errorMsg="";homeNotice="";
+  if(history.replaceState)history.replaceState(null,"",location.pathname);
+  document.getElementById("dock").style.display="none";
+  home();
+}
+function quitBtn(){return '<button class="ghost small quit" style="margin-top:18px" onclick="quitGame()">🚪 Quitter la partie</button>';}
 
 function lobby(){
   var link=location.origin+"/?code="+S.code;
@@ -149,7 +185,7 @@ function lobby(){
     '<button class="primary" '+(S.players.length<3?"disabled":"")+' onclick="startGame()">Lancer la manche '+(S.round+1)+'</button>'+
     (S.players.length<3?'<p class="center muted">Il faut au moins 3 joueurs.</p>':"")+'</div>';
   } else h+='<p class="center muted">En attente de l’hôte…</p>';
-  render(h+rulesHtml(myMode)+err());
+  render(h+rulesHtml(myMode)+err()+"<div class=\"center\">"+quitBtn()+"</div>");
 }
 function startGame(){socket.emit("start",{mode:myMode,twoImp:twoImp,difficulty:myDiff},function(r){if(r&&r.error){errorMsg=r.error;lobby();}});}
 function scoreTable(deltas){
@@ -175,7 +211,7 @@ function clueScreen(){
   if(myTurn)h+='<div class="card"><h2>À toi ! Un mot-indice :</h2><input id="clue" maxlength="40" placeholder="Ton indice…">'+
     '<button class="primary" onclick="sendClue()">Envoyer mon indice</button></div>';
   else h+='<p class="center">Au tour de <b>'+esc(pname(S.turnId))+'</b>… ('+(S.turnIndex+1)+'/'+S.turnTotal+')</p>';
-  render(h+rulesHtml('mot')+err()+hostBar("⏭ Passer ce tour (hôte)"));
+  render(h+rulesHtml('mot')+err()+hostBar("⏭ Passer ce tour (hôte)")+"<div class=\"center\">"+quitBtn()+"</div>");
 }
 function sendClue(){var t=document.getElementById("clue").value;socket.emit("clue",{text:t},function(r){if(r&&r.error){errorMsg=r.error;clueScreen();}});}
 function answerScreen(){
@@ -184,7 +220,7 @@ function answerScreen(){
   if(!S.myAnswered)
     h+='<div class="card"><input id="ans" maxlength="80" placeholder="Ta réponse…"><button class="primary coral" onclick="sendAnswer()">Envoyer en secret</button></div>';
   else h+='<p class="center">Réponse envoyée ✓<br>En attente des autres… '+done+'/'+total+'</p>';
-  render(h+err()+hostBar("⏭ Clore les réponses (hôte)"));
+  render(h+err()+hostBar("⏭ Clore les réponses (hôte)")+"<div class=\"center\">"+quitBtn()+"</div>");
 }
 function sendAnswer(){var t=document.getElementById("ans").value;socket.emit("answer",{text:t},function(r){
   if(r&&r.error){errorMsg=r.error;answerScreen();}else{answerScreen();}});}
@@ -199,7 +235,7 @@ function drawScreen(){
     '<button class="ghost" style="flex:1" onclick="eraseStroke()">🧽 Effacer mon trait</button>'+
     '<button class="primary teal" style="flex:1" onclick="endStroke()">Trait terminé ✓</button></div>'+
     '<p class="center muted">Trait involontaire ? Efface-le et recommence, tant que tu n’as pas validé.</p>';
-  render(h+err()+hostBar("⏭ Passer ce tour (hôte)"));
+  render(h+err()+hostBar("⏭ Passer ce tour (hôte)")+"<div class=\"center\">"+quitBtn()+"</div>");
   canvas=document.getElementById("cv");ctx=canvas.getContext("2d");
   ctx.lineCap="round";ctx.lineJoin="round";ctx.lineWidth=7;
   (S.strokes||[]).forEach(function(sg){drawSeg(sg);});
@@ -230,7 +266,7 @@ function voteScreen(){
     S.players.filter(function(p){return p.id!==S.me;}).map(function(p){
       return '<button class="choice'+(S.myVote===p.id?" sel":"")+'" onclick="vote(\''+p.id+'\')">'+dot(p)+" "+esc(p.name)+'</button>';}).join("")+
     '</div><p class="center muted">Votes : '+S.votedCount+'/'+S.playerCount+(S.myVote?" · ton vote est enregistré ✓ (tu peux le changer)":"")+'</p></div>';
-  render(h+err()+hostBar("⏭ Clore le vote (hôte)"));
+  render(h+err()+hostBar("⏭ Clore le vote (hôte)")+"<div class=\"center\">"+quitBtn()+"</div>");
   if(S.mode==="dessin"){canvas=document.getElementById("cv");ctx=canvas.getContext("2d");
     ctx.lineCap="round";ctx.lineWidth=7;(S.strokes||[]).forEach(drawSeg);}
 }
@@ -240,7 +276,7 @@ function guessScreen(){
   if(S.canGuess)h+='<div class="card"><h2>Quel était le mot ?</h2><input id="guess" maxlength="60" placeholder="Ta devinette…">'+
     '<button class="primary coral" onclick="sendGuess()">Deviner</button></div>';
   else h+='<p class="center muted">En attente de sa devinette…</p>';
-  render(h+err()+hostBar("⏭ Passer (hôte)"));
+  render(h+err()+hostBar("⏭ Passer (hôte)")+"<div class=\"center\">"+quitBtn()+"</div>");
 }
 function sendGuess(){socket.emit("guess",{text:document.getElementById("guess").value},function(){});}
 function revealScreen(){
@@ -256,7 +292,7 @@ function revealScreen(){
     scoreTable(r.deltas)+'</div>';
   if(isHost())h+='<button class="primary" onclick="socket.emit(\'backToLobby\',function(){})">Nouvelle manche</button>';
   else h+='<p class="center muted">L’hôte peut lancer une nouvelle manche.</p>';
-  render(h);
+  render(h+'<div class="center">'+quitBtn()+'</div>');
 }
 socket.on("state",function(st){S=st;errorMsg="";renderDock();syncVoicePeers();
   if(st.phase==="lobby")lobby();
@@ -268,12 +304,15 @@ socket.on("state",function(st){S=st;errorMsg="";renderDock();syncVoicePeers();
   else if(st.phase==="reveal")revealScreen();
 });
 socket.on("connect",function(){
-  var saved=JSON.parse(localStorage.getItem("impSession")||"null");
+  var saved=savedSession();
   var code=(new URLSearchParams(location.search).get("code")||"").toUpperCase();
-  if(saved&&(!code||code===saved.code)){
+  if(S)return; // déjà en partie (reconnexion socket : l'état suivra)
+  if(saved&&code&&code===saved.code){
+    // Lien d'invitation de SA partie : reprise automatique, c'est voulu.
     socket.emit("join",{code:saved.code,name:localStorage.getItem("impName")||"",playerId:saved.playerId},function(r){
-      if(r.error){localStorage.removeItem("impSession");home();}});
-  } else home();
+      if(r.error){localStorage.removeItem("impSession");
+        homeNotice="Cette partie n’existe plus (expirée ou serveur redémarré). Crée-en une nouvelle !";home();}});
+  } else home(); // sinon accueil : reprise proposée, jamais forcée
 });
 /* ===== Chat + vocal (panneau sous le jeu, toujours visible en partie) ===== */
 var chatMsgs=[], dockBuilt=false;
